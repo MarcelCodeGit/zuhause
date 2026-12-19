@@ -1,0 +1,35 @@
+# Zuhause – Hinweise für Claude Code
+
+Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und Kommentare: Deutsch.
+
+## Aufbau
+
+- `docs/` – die App (statisch, **kein Build-Schritt**, wird von GitHub Pages aus `/docs` ausgeliefert)
+  - `index.html`, `manifest.webmanifest`, `sw.js` (Service Worker: Offline-Cache, Push-Empfang)
+  - `config.js` – öffentliche Einstellungen (Supabase-URL, Publishable Key, VAPID Public Key). Leer = Demo-Modus.
+  - `js/app.js` – Start, Anmeldung, Haushalt anlegen/beitreten, Tabs, Routing (`#/einkauf`, `#/reisen?watch=ID`, `#/mehr`)
+  - `js/ui.js` – DOM-Helfer `h()`, `icon()`, `toast()`, `openSheet()`, `confirmDialog()`, Formatierung, `store` (localStorage)
+  - `js/backend.js` – `SupabaseBackend` und `DemoBackend` mit gleicher Schnittstelle (`select/insert/upsert/update/remove/subscribe/rpc`, Auth, Haushalt)
+  - `js/sync.js` – `SyncedCollection`: lokale Kopie einer Haushalts-Tabelle, optimistische Änderungen, Offline-Warteschlange (localStorage), Realtime
+  - `js/push.js` – Push-Abo (VAPID), App-Badge; `js/install.js` – Installieren-Knopf / Anleitung
+  - `js/modules/index.js` – **Liste der Tabs**. Neues Modul = Ordner + eine Zeile hier. Vorlage: `js/modules/vorlage/`
+  - `js/modules/shopping/` – Einkaufsliste: `shopping.js` (Oberfläche), `catalog.js` (Artikel mit Emoji, Abteilung, Suchbegriffe, `parseEntry` mit Rezept-Einheiten), `bulk.js` (Rezept/Liste/Sprache → Einträge, Spracherkennung), `trip.js` (Einkaufsmodus: `learnOrder`, Wake Lock, Liste als Text, `shareText`)
+  - `js/modules/travel/` – Preiswächter: `travel.js` (Karten, Archiv), `common.js` (Arten, Quellen, Untertitel, Google-Einschätzung, Ziele), `form.js` (Formular), `detail.js` (Detailansicht mit Verlauf); `js/modules/settings/` – „Mehr“ (u. a. Wochenrückblick-Schalter)
+  - `vendor/supabase.js` – gebündeltes supabase-js 2.120.1 (ESM). Neu bauen: `npx esbuild` mit `export { createClient } from "@supabase/supabase-js"`, `--bundle --format=esm --minify`.
+- `supabase/schema.sql` – komplette Datenbank inkl. Row Level Security, idempotent (mehrfach ausführbar)
+- `worker/` – Node-Job für GitHub Actions: `src/run.mjs` (Ablauf, Budget, Cache), `src/serpapi.mjs` (SerpApi-Aufruf, Fehler, Helfer), `src/sources/*.mjs` (je Preisquelle: Parameter bauen + Antwort auswerten; Register in `sources/index.mjs`), `src/evaluate.mjs` (Entscheidungen, Texte), `src/push.mjs` (web-push). Tests: `npm test` (node:test, ohne Netz, Fixtures in `test/fixtures/`)
+- Quellen eines Wächters stehen in `params.sources` (z. B. `["google_flights","skyscanner"]`); Ergebnis je Quelle in `last_result.sources`, das günstigste in `last_result.title/detail/link/source/via`, Googles Flug-Einschätzung in `last_result.insight` (`{level: low|typical|high, low, high}`), Ziele von „Überall hin“ in `last_result.destinations`. Jede SerpApi-Anfrage läuft über `ctx.call` (zählt das Budget). Skyscanner-Orts-IDs und der Merker „Wochenrückblick schon gesendet“ (`digest:<haushalt>:<KW>`) liegen in der Tabelle `provider_cache` (nur service_role).
+- Wächter-Arten (`kind`): `flight`, `explore` („Überall hin“, Quelle `google_explore` = SerpApi `google_travel_explore`), `hotel`, `rental`, `villa`. Filter in `params`: Flug `out_from/out_to/back_from/back_to` (volle Stunden, 0–24), `max_hours`; Unterkunft `pool`, `aircon`, `free_cancel`; Explore `from`, `ym`, `month`, `until` (Ablaufdatum), `duration` (weekend|week|two_weeks), `interest`, `stops`, `max_hours`; alle: `alert_low` (Tiefstpreis-Alarm). Filter, die eine Quelle nicht als Parameter kennt, werden in deren Parser auf die Antwort angewendet.
+- Einkaufsliste: `shopping_items.added_by` (wer eingetragen hat, für Initiale und „neu“), `buy_count` (für „Oft gekauft“); `shopping_lists.shopper_name/shopping_since` (Einkaufsmodus läuft), `learn_order`. Haushalts-Einstellungen in `households.settings` (jsonb, z. B. `weekly_digest`).
+- `.github/workflows/preiswaechter.yml` – alle 3 Std. + manuell; Secrets: SUPABASE_URL, SUPABASE_SECRET_KEY, SERPAPI_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
+
+## Regeln
+
+- Jede Haushalts-Tabelle hat `household_id` und RLS mit `public.is_member(household_id)`. Neue Tabellen nach demselben Muster anlegen, `grant` für `authenticated` ergänzen und bei Bedarf zur Publication `supabase_realtime` hinzufügen (siehe Ende von schema.sql). Tabellen, die über `SyncedCollection` laufen, brauchen `id uuid`, `created_at`, `updated_at`.
+- Nutzer-/Fremddaten nie per `innerHTML` einsetzen – immer `h()` mit `text:`. `html:` nur für eigene feste Strings (Icons).
+- Nach Änderungen an Dateien in `docs/`: `VERSION` in `docs/sw.js` hochzählen; neue Dateien optional in `SHELL` eintragen (sonst werden sie beim ersten Laden gecacht).
+- Neue Spalten/Tabellen: in `schema.sql` sowohl im `create table` als auch als `alter table … add column if not exists` (für bestehende Datenbanken) ergänzen und `schema_version()` in `schema.sql` **und** `SCHEMA_VERSION` in `docs/js/backend.js` hochzählen – dann zeigt die App bei alten Datenbanken „Datenbank-Update nötig“.
+- Neue Felder auch im Demo-Datenbestand (`demoSeed` in `backend.js`) ergänzen und dann `DEMO_KEY` hochzählen.
+- Keine Geheimnisse in `docs/` (öffentlich!). Secret Key und VAPID Private Key nur in GitHub Secrets.
+- Testen: `cd docs && python3 -m http.server` (Demo-Modus), `cd worker && npm test`.
+- Preise: Flug = Gesamtpreis aller Reisenden; Unterkünfte = Gesamtpreis des Aufenthalts. Alle Quellen mit deutschem Markt (Google: `gl=de` + `geo_search`, Skyscanner: `gl=de`, Airbnb: `airbnb.de`). Booking.com wird absichtlich nicht direkt abgefragt (SerpApi kann das Land für Booking nicht festlegen) – Google Hotels liefert Booking-Preise für Deutschland und das günstigste Portal (`via`). Budget: 250 SerpApi-Suchen/Monat, 1 Suche je Quelle und Prüfung; Limit im Worker 240 (`MONTHLY_SEARCH_LIMIT`). Neue Quelle in App (`SOURCES` in `travel/common.js`) und Worker (`sources/index.mjs`) eintragen.

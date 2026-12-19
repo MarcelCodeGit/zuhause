@@ -1,0 +1,180 @@
+// Gemeinsame Bausteine des Preiswächters (Karten, Formular, Detailansicht).
+import { h, icon, fmtPrice, fmtDate, todayISO, nightsBetween } from '../../ui.js';
+import { placeLabel } from './airports.js';
+
+export const KINDS = {
+  flight: { label: 'Flug', emoji: '✈️' },
+  explore: { label: 'Überall hin', emoji: '🌍' },
+  hotel: { label: 'Hotel', emoji: '🏨' },
+  rental: { label: 'Ferienwohnung', emoji: '🏡' },
+  villa: { label: 'Villa', emoji: '🏝️' },
+};
+// Preisquellen (müssen zu worker/src/sources/index.mjs passen)
+// Alle suchen mit deutschem Markt. Booking.com, Expedia & Co. stecken in „Google Hotels“:
+// Google vergleicht aus Deutschland alle diese Portale und nennt das günstigste.
+export const SOURCES = {
+  google_flights: { label: 'Google Flights', kinds: ['flight'] },
+  skyscanner: { label: 'Skyscanner', kinds: ['flight'] },
+  google_hotels: { label: 'Google Hotels', kinds: ['hotel', 'rental', 'villa'] },
+  airbnb: { label: 'Airbnb', kinds: ['hotel', 'rental', 'villa'] },
+  google_explore: { label: 'Google Flights (Entdecken)', kinds: ['explore'] },
+};
+export const DEFAULT_SOURCES = {
+  flight: ['google_flights', 'skyscanner'],
+  explore: ['google_explore'],
+  hotel: ['google_hotels'],
+  rental: ['google_hotels', 'airbnb'],
+  villa: ['google_hotels', 'airbnb'],
+};
+export const INTERVALS = [[6, 'alle 6 Stunden'], [12, 'alle 12 Stunden'], [24, '1× am Tag'], [48, 'alle 2 Tage'], [72, 'alle 3 Tage']];
+export const FREE_SEARCHES = 250;
+export const WORKER_EVERY_H = 3;
+export const STOPS = [[0, 'Egal'], [1, 'Nur direkt'], [2, 'Max. 1 Stopp']];
+export const RATINGS = [[0, 'Egal'], [7, '3,5+'], [8, '4,0+'], [9, '4,5+']];
+export const DURATIONS = [['weekend', 'Wochenende'], ['week', '1 Woche'], ['two_weeks', '2 Wochen']];
+export const INTERESTS = [['popular', 'Beliebt'], ['beach', 'Strand'], ['outdoors', 'Natur'], ['museums', 'Kultur'], ['history', 'Geschichte'], ['ski', 'Ski']];
+export const MAX_HOURS = [[0, 'egal'], [2, 'bis 2 Std.'], [3, 'bis 3 Std.'], [4, 'bis 4 Std.'], [6, 'bis 6 Std.'], [8, 'bis 8 Std.'], [12, 'bis 12 Std.'], [16, 'bis 16 Std.']];
+export const FROM_HOURS = [[0, 'egal'], [5, '5 Uhr'], [6, '6 Uhr'], [7, '7 Uhr'], [8, '8 Uhr'], [9, '9 Uhr'], [10, '10 Uhr'], [12, '12 Uhr'], [14, '14 Uhr'], [16, '16 Uhr'], [18, '18 Uhr']];
+export const TO_HOURS = [[24, 'egal'], [10, '10 Uhr'], [12, '12 Uhr'], [14, '14 Uhr'], [16, '16 Uhr'], [18, '18 Uhr'], [20, '20 Uhr'], [22, '22 Uhr']];
+
+export const viaText = (via) => (!via ? '' : via === 'direkt beim Anbieter' ? 'direkt beim Anbieter' : `über ${via}`);
+export const isStay = (kind) => kind === 'hotel' || kind === 'rental' || kind === 'villa';
+export const safeLink = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+
+// Welche Quellen nutzt ein Wächter? (alte Wächter ohne Auswahl: nur Google)
+export function sourcesOf(w) {
+  const fits = (id) => SOURCES[id]?.kinds.includes(w.kind);
+  const list = Array.isArray(w.params?.sources) ? [...new Set(w.params.sources.filter(fits))] : [];
+  return list.length ? list : [...(DEFAULT_SOURCES[w.kind] || ['google_hotels']).slice(0, 1)];
+}
+export const checksPerMonth = (hours) => Math.ceil(720 / Math.max(WORKER_EVERY_H, hours || 24));
+export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * sourcesOf(w).length;
+
+// "Überall hin": wählbare Monate (Google schaut höchstens etwa 6 Monate voraus)
+export function monthChoices(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 20 ? 1 : 0), 1);
+  const fmt = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, fmt.format(d)];
+  });
+}
+export function lastDayOfMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m, 0));
+  return d.toISOString().slice(0, 10);
+}
+export function monthText(p) {
+  if (!p.ym) return 'nächste 6 Monate';
+  const [y, m] = p.ym.split('-').map(Number);
+  return new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+}
+
+// Reisedatum vorbei? Dann gehört der Wächter ins Archiv.
+export function isPast(w) {
+  const p = w.params || {};
+  const today = todayISO(0);
+  if (w.kind === 'explore') return Boolean(p.until) && p.until < today;
+  const start = w.kind === 'flight' ? p.outbound : p.checkin;
+  return Boolean(start) && start <= today;
+}
+
+export function dayRange(a, b) {
+  if (!a) return '';
+  if (!b) return fmtDate(a, { year: false });
+  const [, ma] = a.split('-');
+  const [, mb] = b.split('-');
+  return ma === mb ? `${a.slice(8, 10)}.–${fmtDate(b, { year: false })}` : `${fmtDate(a, { year: false })} – ${fmtDate(b, { year: false })}`;
+}
+
+export function subtitle(w) {
+  const p = w.params || {};
+  const people = [p.adults ? `${p.adults} Erw.` : null, p.children ? `${p.children} Kind${p.children > 1 ? 'er' : ''}` : null].filter(Boolean).join(', ');
+  if (w.kind === 'flight') {
+    const dates = p.return ? `${fmtDate(p.outbound, { year: false })} – ${fmtDate(p.return)}` : `${fmtDate(p.outbound)} (nur Hinflug)`;
+    const stops = { 1: 'nur direkt', 2: 'max. 1 Stopp' }[p.stops] || null;
+    return [`${placeLabel(p.from)} → ${placeLabel(p.to)}`, dates, people, stops, ...flightFilterTexts(p)].filter(Boolean).join(' · ');
+  }
+  if (w.kind === 'explore') {
+    const duration = Object.fromEntries(DURATIONS)[p.duration] || '1 Woche';
+    const interest = p.interest && p.interest !== 'popular' ? Object.fromEntries(INTERESTS)[p.interest] : null;
+    const stops = { 1: 'nur direkt', 2: 'max. 1 Stopp' }[p.stops] || null;
+    const hours = p.max_hours ? `Flug bis ${p.max_hours} Std.` : null;
+    return [`ab ${placeLabel(p.from)}`, monthText(p), duration, interest, people, stops, hours].filter(Boolean).join(' · ');
+  }
+  const nights = nightsBetween(p.checkin, p.checkout);
+  const rating = { 7: 'ab 3,5 ★', 8: 'ab 4,0 ★', 9: 'ab 4,5 ★' }[p.min_rating] || null;
+  const rooms = p.bedrooms ? `≥ ${p.bedrooms} Schlafzimmer` : null;
+  const extras = [p.pool ? 'Pool' : null, p.aircon ? 'Klimaanlage' : null, p.free_cancel ? 'kostenlos stornierbar' : null];
+  return [p.destination, `${fmtDate(p.checkin, { year: false })} – ${fmtDate(p.checkout)} (${nights} ${nights === 1 ? 'Nacht' : 'Nächte'})`, people, rating, rooms, ...extras].filter(Boolean).join(' · ');
+}
+
+function flightFilterTexts(p) {
+  const win = (from, to, label) => {
+    const a = Number.isInteger(from) && from > 0 ? from : null;
+    const b = Number.isInteger(to) && to < 24 ? to : null;
+    if (a == null && b == null) return null;
+    if (a != null && b != null) return `${label} ${a}–${b} Uhr`;
+    return a != null ? `${label} ab ${a} Uhr` : `${label} bis ${b} Uhr`;
+  };
+  return [
+    win(p.out_from, p.out_to, 'Hinflug'),
+    p.return ? win(p.back_from, p.back_to, 'Rückflug') : null,
+    p.max_hours ? `max. ${p.max_hours} Std. Flug` : null,
+  ];
+}
+
+// Googles Einschätzung zum Flugpreis
+export function insightBox(w) {
+  const i = w.last_result?.insight;
+  if (!i || (!i.level && !i.low)) return null;
+  const label = { low: 'Preis gerade niedrig', typical: 'Preis im üblichen Bereich', high: 'Preis gerade hoch' }[i.level];
+  const range = i.low && i.high ? `üblich ${fmtPrice(i.low, w.currency)}–${fmtPrice(i.high, w.currency)}` : null;
+  return h('div', { class: `insight ${i.level || ''}` },
+    h('span', { class: 'i-dot', 'aria-hidden': 'true' }),
+    h('span', {}, h('b', { text: 'Google: ' }), [label, range].filter(Boolean).join(' · ')));
+}
+
+// Ziele von "Überall hin"
+export function destinationList(w, limit = 8) {
+  const list = Array.isArray(w.last_result?.destinations) ? w.last_result.destinations : [];
+  if (!list.length) return null;
+  const rows = list.slice(0, limit).map((d) => {
+    const deal = Number(d.price) <= Number(w.threshold);
+    const content = [
+      h('span', { class: 'd-main' },
+        h('span', { class: 'd-name', text: d.name }),
+        h('span', { class: 'd-sub', text: [
+          d.country,
+          d.start ? dayRange(d.start, d.end) : null,
+          d.stops === 0 ? 'direkt' : d.stops ? `${d.stops} Stopp${d.stops > 1 ? 's' : ''}` : null,
+          d.hotel ? `Hotel ab ${fmtPrice(d.hotel, w.currency)}/Nacht` : null,
+        ].filter(Boolean).join(' · ') })),
+      h('span', { class: `d-price${deal ? ' deal' : ''}`, text: fmtPrice(d.price, w.currency) }),
+      safeLink(d.link) ? icon('external') : null,
+    ];
+    return safeLink(d.link)
+      ? h('a', { class: 'dest-row', role: 'listitem', href: d.link, target: '_blank', rel: 'noopener noreferrer' }, content)
+      : h('div', { class: 'dest-row', role: 'listitem' }, content);
+  });
+  return h('div', { class: 'dest-list', role: 'list', 'aria-label': 'Günstigste Ziele' }, rows);
+}
+
+// Text zum Teilen eines Angebots
+export function offerText(w) {
+  const r = w.last_result || {};
+  const price = w.last_price != null ? fmtPrice(w.last_price, w.currency) : null;
+  const src = r.source && SOURCES[r.source] ? SOURCES[r.source].label : '';
+  return [
+    `${KINDS[w.kind]?.emoji || '🔔'} ${w.title}${price ? `: ${price}` : ''}`,
+    r.title ? `${r.title}${src ? ` (${src}${r.via ? ` ${viaText(r.via)}` : ''})` : ''}` : null,
+    r.detail || null,
+    subtitle(w),
+  ].filter(Boolean).join('\n');
+}
+
+export function clampInt(value, min, max, fallback) {
+  const n = parseInt(value, 10);
+  if (Number.isNaN(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}

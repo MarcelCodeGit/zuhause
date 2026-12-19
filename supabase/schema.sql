@@ -1,0 +1,417 @@
+-- =====================================================================
+--  Zuhause – Datenbank für Supabase
+--
+--  So geht's: Supabase-Dashboard → SQL Editor → "New query" →
+--  den gesamten Inhalt dieser Datei einfügen → "Run".
+--  Die Datei kann gefahrlos mehrfach ausgeführt werden (z. B. nach Updates).
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+--  1. Tabellen
+-- ---------------------------------------------------------------------
+
+-- Ein Haushalt = ihr beide. Beitreten geht nur mit dem Einladungscode.
+create table if not exists public.households (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null default 'Unser Zuhause' check (char_length(name) between 1 and 60),
+  invite_code text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 8)),
+  settings    jsonb not null default '{}'::jsonb,   -- z. B. {"weekly_digest": false}
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.members (
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  display_name text not null default '' check (char_length(display_name) <= 40),
+  joined_at    timestamptz not null default now(),
+  primary key (household_id, user_id)
+);
+create index if not exists members_user_idx on public.members(user_id);
+
+-- Einkaufslisten (z. B. "Supermarkt", "Drogerie")
+create table if not exists public.shopping_lists (
+  id             uuid primary key default gen_random_uuid(),
+  household_id   uuid not null references public.households(id) on delete cascade,
+  name           text not null check (char_length(name) between 1 and 40),
+  emoji          text not null default '🛒' check (char_length(emoji) <= 16),
+  category_order text[] not null default '{}',   -- Reihenfolge der Abteilungen im Laden
+  learn_order    boolean not null default true,  -- Reihenfolge beim Einkaufen automatisch lernen
+  shopper_name   text check (char_length(shopper_name) <= 40), -- wer gerade einkauft
+  shopping_since timestamptz,
+  position       int not null default 0,
+  deleted        boolean not null default false,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists shopping_lists_household_idx on public.shopping_lists(household_id);
+
+-- Artikel. checked = gekauft (wandert in "Zuletzt gekauft"), deleted = entfernt.
+create table if not exists public.shopping_items (
+  id           uuid primary key default gen_random_uuid(),   -- wird in der App erzeugt (offline-fähig)
+  household_id uuid not null references public.households(id) on delete cascade,
+  list_id      uuid not null references public.shopping_lists(id) on delete cascade,
+  name         text not null check (char_length(name) between 1 and 60),
+  spec         text not null default '' check (char_length(spec) <= 60),   -- Menge / Notiz
+  emoji        text not null default '' check (char_length(emoji) <= 16),
+  category     text not null default 'sonstiges' check (char_length(category) <= 40),
+  checked      boolean not null default false,
+  deleted      boolean not null default false,
+  buy_count    int not null default 0 check (buy_count >= 0),   -- wie oft schon gekauft
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  added_by     uuid default auth.uid(),
+  updated_by   uuid default auth.uid()
+);
+create index if not exists shopping_items_household_idx on public.shopping_items(household_id);
+create index if not exists shopping_items_list_idx on public.shopping_items(list_id);
+
+-- Eigene Artikel bzw. geänderte Bilder/Abteilungen, die sich die App merkt
+create table if not exists public.catalog_overrides (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  key          text not null check (char_length(key) between 1 and 60),
+  name         text not null check (char_length(name) between 1 and 60),
+  emoji        text not null default '' check (char_length(emoji) <= 16),
+  category     text not null check (char_length(category) <= 40),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (household_id, key)
+);
+
+-- Reise-Preiswächter
+create table if not exists public.travel_watches (
+  id                  uuid primary key default gen_random_uuid(),
+  household_id        uuid not null references public.households(id) on delete cascade,
+  kind                text not null,   -- flight, hotel, rental, villa, explore (siehe unten)
+  title               text not null check (char_length(title) between 1 and 80),
+  params              jsonb not null default '{}'::jsonb,
+  threshold           numeric(10,2) not null check (threshold > 0),
+  currency            text not null default 'EUR' check (currency ~ '^[A-Z]{3}$'),
+  check_every_hours   int not null default 24 check (check_every_hours between 3 and 168),
+  active              boolean not null default true,
+  next_check_at       timestamptz not null default now(),
+  last_checked_at     timestamptz,
+  last_price          numeric(10,2),
+  best_price          numeric(10,2),
+  last_notified_price numeric(10,2),
+  last_result         jsonb,
+  last_error          text,
+  created_by          uuid default auth.uid(),
+  created_at          timestamptz not null default now(),
+  updated_at          timestamptz not null default now()
+);
+create index if not exists travel_watches_household_idx on public.travel_watches(household_id);
+create index if not exists travel_watches_due_idx on public.travel_watches(next_check_at) where active;
+
+-- Preisverlauf (schreibt nur der Preiswächter im Hintergrund)
+create table if not exists public.price_points (
+  id           bigint generated always as identity primary key,
+  watch_id     uuid not null references public.travel_watches(id) on delete cascade,
+  household_id uuid not null references public.households(id) on delete cascade,
+  price        numeric(10,2),
+  checked_at   timestamptz not null default now()
+);
+create index if not exists price_points_watch_idx on public.price_points(watch_id, checked_at desc);
+
+-- Geräte, die Push-Nachrichten bekommen
+create table if not exists public.push_subscriptions (
+  endpoint     text primary key check (endpoint like 'https://%'),
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  p256dh       text not null,
+  auth         text not null,
+  device       text not null default '' check (char_length(device) <= 40),
+  created_at   timestamptz not null default now()
+);
+create index if not exists push_subscriptions_household_idx on public.push_subscriptions(household_id);
+
+-- Verbrauchte Preis-Suchen pro Monat (für das Gratis-Kontingent von SerpApi)
+create table if not exists public.api_usage (
+  month    text primary key check (month ~ '^\d{4}-\d{2}$'),
+  searches int not null default 0
+);
+
+-- Zwischenspeicher des Preiswächters (z. B. Skyscanner-Orts-IDs) – nur für den Hintergrund-Job
+create table if not exists public.provider_cache (
+  key        text primary key,
+  value      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Ergänzungen für Datenbanken, die mit einer älteren Version angelegt wurden
+-- (bei einer neuen Datenbank passiert hier nichts)
+alter table public.households     add column if not exists settings jsonb not null default '{}'::jsonb;
+alter table public.shopping_lists add column if not exists learn_order boolean not null default true;
+alter table public.shopping_lists add column if not exists shopper_name text check (char_length(shopper_name) <= 40);
+alter table public.shopping_lists add column if not exists shopping_since timestamptz;
+alter table public.shopping_items add column if not exists buy_count int not null default 0 check (buy_count >= 0);
+alter table public.shopping_items add column if not exists added_by uuid default auth.uid();
+alter table public.travel_watches drop constraint if exists travel_watches_kind_check;
+alter table public.travel_watches add constraint travel_watches_kind_check
+  check (kind in ('flight', 'hotel', 'rental', 'villa', 'explore'));
+
+
+-- ---------------------------------------------------------------------
+--  2. Hilfsfunktionen
+-- ---------------------------------------------------------------------
+
+create or replace function public.is_member(h uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.members m
+    where m.household_id = h and m.user_id = auth.uid()
+  );
+$$;
+
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+create or replace function public.touch_item()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  new.updated_by := coalesce(auth.uid(), new.updated_by);
+  return new;
+end $$;
+
+drop trigger if exists shopping_lists_touch on public.shopping_lists;
+create trigger shopping_lists_touch before update on public.shopping_lists
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists shopping_items_touch on public.shopping_items;
+create trigger shopping_items_touch before update on public.shopping_items
+  for each row execute function public.touch_item();
+
+drop trigger if exists catalog_overrides_touch on public.catalog_overrides;
+create trigger catalog_overrides_touch before update on public.catalog_overrides
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists travel_watches_touch on public.travel_watches;
+create trigger travel_watches_touch before update on public.travel_watches
+  for each row execute function public.touch_updated_at();
+
+
+-- Haushalt anlegen (legt auch gleich eine erste Einkaufsliste an)
+create or replace function public.create_household(p_name text, p_display_name text)
+returns public.households
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  h public.households;
+begin
+  if auth.uid() is null then
+    raise exception 'Nicht angemeldet' using errcode = '42501';
+  end if;
+  insert into public.households (name)
+    values (coalesce(nullif(left(trim(p_name), 60), ''), 'Unser Zuhause'))
+    returning * into h;
+  insert into public.members (household_id, user_id, display_name)
+    values (h.id, auth.uid(), coalesce(left(trim(p_display_name), 40), ''));
+  insert into public.shopping_lists (household_id, name, emoji, position)
+    values (h.id, 'Einkauf', '🛒', 0);
+  return h;
+end $$;
+
+-- Mit Einladungscode beitreten
+create or replace function public.join_household(p_code text, p_display_name text)
+returns public.households
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  h public.households;
+begin
+  if auth.uid() is null then
+    raise exception 'Nicht angemeldet' using errcode = '42501';
+  end if;
+  select * into h from public.households
+    where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if not found then
+    raise exception 'Einladungscode nicht gefunden' using errcode = 'P0002';
+  end if;
+  insert into public.members (household_id, user_id, display_name)
+    values (h.id, auth.uid(), coalesce(left(trim(p_display_name), 40), ''))
+    on conflict (household_id, user_id) do update set display_name = excluded.display_name;
+  return h;
+end $$;
+
+-- Neuen Einladungscode erzeugen (der alte wird ungültig)
+create or replace function public.new_invite_code(p_household uuid)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  c text;
+begin
+  if not public.is_member(p_household) then
+    raise exception 'Kein Zugriff' using errcode = '42501';
+  end if;
+  update public.households
+    set invite_code = upper(substr(md5(gen_random_uuid()::text), 1, 8))
+    where id = p_household
+    returning invite_code into c;
+  return c;
+end $$;
+
+-- Zähler für Preis-Suchen (nur der Hintergrund-Job darf das)
+-- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
+create or replace function public.schema_version()
+returns int language sql immutable set search_path = ''
+as $$ select 13 $$;
+
+create or replace function public.bump_api_usage(p_month text, p_n int default 1)
+returns int
+language sql security definer set search_path = ''
+as $$
+  insert into public.api_usage (month, searches) values (p_month, p_n)
+  on conflict (month) do update set searches = public.api_usage.searches + excluded.searches
+  returning searches;
+$$;
+
+
+-- ---------------------------------------------------------------------
+--  3. Zugriffsrechte (Row Level Security)
+--     Jede Person sieht nur die Daten ihres eigenen Haushalts.
+-- ---------------------------------------------------------------------
+
+alter table public.households         enable row level security;
+alter table public.members            enable row level security;
+alter table public.shopping_lists     enable row level security;
+alter table public.shopping_items     enable row level security;
+alter table public.catalog_overrides  enable row level security;
+alter table public.travel_watches     enable row level security;
+alter table public.price_points       enable row level security;
+alter table public.push_subscriptions enable row level security;
+alter table public.api_usage          enable row level security;
+alter table public.provider_cache     enable row level security;  -- ohne Policies: nur service_role
+
+-- Haushalte: lesen und umbenennen nur als Mitglied. Anlegen/Beitreten nur per Funktion.
+drop policy if exists households_select on public.households;
+create policy households_select on public.households for select to authenticated
+  using (public.is_member(id));
+drop policy if exists households_update on public.households;
+create policy households_update on public.households for update to authenticated
+  using (public.is_member(id)) with check (public.is_member(id));
+
+-- Mitglieder: sehen sich gegenseitig, ändern/verlassen nur sich selbst.
+drop policy if exists members_select on public.members;
+create policy members_select on public.members for select to authenticated
+  using (public.is_member(household_id));
+drop policy if exists members_update_self on public.members;
+create policy members_update_self on public.members for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists members_delete_self on public.members;
+create policy members_delete_self on public.members for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+-- Tabellen, die einfach dem Haushalt gehören
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['shopping_lists', 'catalog_overrides', 'travel_watches'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_all', t);
+    execute format(
+      'create policy %I on public.%I for all to authenticated
+         using (public.is_member(household_id)) with check (public.is_member(household_id))',
+      t || '_all', t);
+  end loop;
+end $$;
+
+-- Artikel: zusätzlich muss die Liste zum selben Haushalt gehören
+drop policy if exists shopping_items_select on public.shopping_items;
+create policy shopping_items_select on public.shopping_items for select to authenticated
+  using (public.is_member(household_id));
+drop policy if exists shopping_items_insert on public.shopping_items;
+create policy shopping_items_insert on public.shopping_items for insert to authenticated
+  with check (
+    public.is_member(household_id)
+    and exists (select 1 from public.shopping_lists l
+                where l.id = shopping_items.list_id and l.household_id = shopping_items.household_id)
+  );
+drop policy if exists shopping_items_update on public.shopping_items;
+create policy shopping_items_update on public.shopping_items for update to authenticated
+  using (public.is_member(household_id))
+  with check (
+    public.is_member(household_id)
+    and exists (select 1 from public.shopping_lists l
+                where l.id = shopping_items.list_id and l.household_id = shopping_items.household_id)
+  );
+drop policy if exists shopping_items_delete on public.shopping_items;
+create policy shopping_items_delete on public.shopping_items for delete to authenticated
+  using (public.is_member(household_id));
+
+-- Preisverlauf: nur lesen
+drop policy if exists price_points_select on public.price_points;
+create policy price_points_select on public.price_points for select to authenticated
+  using (public.is_member(household_id));
+
+-- Push-Abos: jede Person verwaltet nur ihre eigenen Geräte
+drop policy if exists push_subscriptions_own on public.push_subscriptions;
+create policy push_subscriptions_own on public.push_subscriptions for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()) and public.is_member(household_id));
+
+-- Suchen-Zähler: nur lesen
+drop policy if exists api_usage_select on public.api_usage;
+create policy api_usage_select on public.api_usage for select to authenticated
+  using (true);
+
+
+-- ---------------------------------------------------------------------
+--  4. Rechte für die Rollen von Supabase
+-- ---------------------------------------------------------------------
+
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update, delete on
+  public.households, public.members, public.shopping_lists, public.shopping_items,
+  public.catalog_overrides, public.travel_watches, public.push_subscriptions
+  to authenticated;
+grant select on public.price_points, public.api_usage to authenticated;
+
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+revoke execute on function public.create_household(text, text)  from public, anon;
+revoke execute on function public.join_household(text, text)    from public, anon;
+revoke execute on function public.new_invite_code(uuid)         from public, anon;
+revoke execute on function public.is_member(uuid)               from public, anon;
+revoke execute on function public.bump_api_usage(text, int)     from public, anon, authenticated;
+
+grant execute on function public.create_household(text, text) to authenticated;
+grant execute on function public.join_household(text, text)   to authenticated;
+grant execute on function public.new_invite_code(uuid)        to authenticated;
+grant execute on function public.is_member(uuid)              to authenticated, service_role;
+grant execute on function public.bump_api_usage(text, int)    to service_role;
+grant execute on function public.schema_version()             to authenticated, service_role;
+
+
+-- ---------------------------------------------------------------------
+--  5. Echtzeit-Synchronisierung einschalten
+-- ---------------------------------------------------------------------
+
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['households', 'members', 'shopping_lists', 'shopping_items',
+                             'catalog_overrides', 'travel_watches'] loop
+      if not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- Fertig. 🎉

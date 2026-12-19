@@ -1,0 +1,187 @@
+// "Mehr": Haushalt, Einladung, Geräte & Benachrichtigungen, Konto
+import { h, icon, toast, openSheet, confirmDialog } from '../../ui.js';
+import { getPushState, enablePush, disablePush, localTestNotification } from '../../push.js';
+import { installApp, installState, onInstallChange } from '../../install.js';
+
+export default {
+  async mount(root, ctx) {
+    const body = h('div');
+    root.append(h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Mehr' })), body);
+
+    async function render() {
+      const household = ctx.household;
+      const members = ctx.members || [];
+      const demo = ctx.backend.mode === 'demo';
+      let push;
+      try { push = await getPushState(ctx.config); } catch { push = 'unsupported'; }
+      const inst = installState();
+
+      const codeEl = h('div', { class: 'code', text: household.invite_code || '—' });
+      const nameIn = h('input', { class: 'input', value: household.name, maxlength: '60' });
+
+      body.replaceChildren(
+        // ----- Haushalt -----
+        h('div', { class: 'section-title', text: 'Haushalt' }),
+        h('div', { class: 'card' },
+          h('label', { class: 'field' }, h('span', { text: 'Name' }),
+            h('div', { style: { display: 'flex', gap: '8px' } }, nameIn,
+              h('button', { class: 'btn small secondary', type: 'button', style: { minHeight: '48px' }, text: 'Speichern', onclick: async () => {
+                const name = nameIn.value.trim();
+                if (!name || name === household.name) return;
+                try { await ctx.backend.update('households', { id: household.id }, { name }); await ctx.reloadHousehold(); toast('Gespeichert'); } catch (e) { toast(e.message); }
+              } }))),
+          h('div', { class: 'field', style: { marginBottom: '0' } },
+            h('span', { text: 'Einladungscode für deine Partnerin / deinen Partner' }),
+            codeEl,
+            h('div', { class: 'row', style: { flexWrap: 'wrap' } },
+              h('button', { class: 'btn small secondary', type: 'button', onclick: () => share(household) }, icon('share'), 'Teilen'),
+              h('button', { class: 'btn small secondary', type: 'button', onclick: async () => {
+                try { await navigator.clipboard.writeText(household.invite_code); toast('Code kopiert'); } catch { toast(household.invite_code); }
+              } }, icon('copy'), 'Kopieren'),
+              h('button', { class: 'btn small ghost', type: 'button', onclick: async () => {
+                if (!await confirmDialog('Neuen Code erzeugen? Der alte funktioniert dann nicht mehr. Wer schon dabei ist, bleibt dabei.', { title: 'Neuer Einladungscode', ok: 'Neu erzeugen' })) return;
+                try { await ctx.backend.newInviteCode(household.id); await ctx.reloadHousehold(); toast('Neuer Code erzeugt'); } catch (e) { toast(e.message); }
+              } }, icon('refresh'), 'Neuer Code')),
+            h('span', { class: 'hint', text: 'Die andere Person registriert sich in der App und wählt „Mit Einladungscode beitreten“.' }))),
+        h('div', { class: 'section-title', text: 'Mitglieder' }),
+        h('div', { class: 'list' }, members.map((m) => h('div', { class: 'list-row' },
+          h('span', { class: 'emoji', text: m.user_id === ctx.user.id ? '🙂' : '💛' }),
+          h('span', { class: 'grow' },
+            h('div', { class: 'title', text: m.display_name || 'Ohne Namen' }),
+            h('div', { class: 'sub', text: m.user_id === ctx.user.id ? 'Du' : 'Mitglied' }))))),
+
+        // ----- Preiswächter -----
+        h('div', { class: 'section-title', text: 'Preiswächter' }),
+        h('div', { class: 'list' },
+          row('📊', 'Wochenrückblick am Sonntag',
+            'Sonntags gegen Abend eine Push-Nachricht mit allen Preisen und was sich seit letzter Woche getan hat. Kostet keine Suchen.',
+            digestSwitch(household))),
+
+        // ----- Dieses Gerät -----
+        h('div', { class: 'section-title', text: 'Dieses Gerät' }),
+        h('div', { class: 'list' },
+          row('📲', 'Als App installieren',
+            inst === 'installed' ? 'Ist installiert – Symbol auf dem Home-Bildschirm / im Startmenü.' : 'Symbol auf den Home-Bildschirm bzw. ins Startmenü legen.',
+            inst === 'installed' ? null : h('button', { class: 'btn small', type: 'button', text: 'Installieren', onclick: () => installApp(ctx.appName) })),
+          row('🔔', 'Benachrichtigungen', pushText(push, demo), pushButton(push, demo)),
+          push === 'enabled'
+            ? row('🧪', 'Test', 'Zeigt sofort eine Beispiel-Benachrichtigung auf diesem Gerät.',
+              h('button', { class: 'btn small secondary', type: 'button', text: 'Testen', onclick: () => localTestNotification(ctx.appName).catch((e) => toast(e.message)) }))
+            : null,
+          row('🔢', 'Zahl am App-Symbol', 'Zeigt, wie viele Artikel noch auf der Einkaufsliste stehen (iPhone & Windows; Android zeigt einen Punkt). Auf dem iPhone nur mit eingeschalteten Benachrichtigungen.', null),
+        ),
+
+        // ----- Konto -----
+        h('div', { class: 'section-title', text: 'Konto' }),
+        h('div', { class: 'list' },
+          row('👤', ctx.user.email || 'Angemeldet', demo ? 'Demo-Modus' : `Server: ${ctx.backend.host}`, null),
+          demo ? null : row('🔑', 'Passwort ändern', '', h('button', { class: 'btn small secondary', type: 'button', text: 'Ändern', onclick: changePassword })),
+          demo ? null : row('🚪', 'Abmelden', 'Auf diesem Gerät abmelden. Die Daten bleiben im Haushalt.',
+            h('button', { class: 'btn small secondary', type: 'button', text: 'Abmelden', onclick: async () => {
+              if (await confirmDialog('Auf diesem Gerät abmelden?', { title: 'Abmelden', ok: 'Abmelden' })) ctx.signOut();
+            } })),
+          demo ? null : row('👋', 'Haushalt verlassen', 'Du siehst die gemeinsamen Daten dann nicht mehr.',
+            h('button', { class: 'btn small danger', type: 'button', text: 'Verlassen', onclick: leave })),
+        ),
+        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 1.3`),
+      );
+    }
+
+    function row(emoji, title, sub, action) {
+      return h('div', { class: 'list-row' },
+        h('span', { class: 'emoji', text: emoji }),
+        h('span', { class: 'grow' }, h('div', { class: 'title', text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
+        action);
+    }
+
+    // Schalter für den ganzen Haushalt (households.settings.weekly_digest)
+    function digestSwitch(household) {
+      const on = household.settings?.weekly_digest === true;
+      const box = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, 'aria-label': 'Wochenrückblick am Sonntag' });
+      box.addEventListener('change', async () => {
+        box.disabled = true;
+        const settings = { ...(household.settings || {}), weekly_digest: box.checked };
+        try {
+          await ctx.backend.update('households', { id: household.id }, { settings });
+          await ctx.reloadHousehold();
+          toast(box.checked ? 'Wochenrückblick ist an – gilt für euch beide.' : 'Wochenrückblick ist aus.');
+        } catch (e) {
+          box.checked = !box.checked;
+          toast(e.message);
+        }
+        box.disabled = false;
+      });
+      return box;
+    }
+
+    function pushText(state, demo) {
+      if (demo) return 'Im Demo-Modus nicht verfügbar.';
+      return {
+        enabled: 'An – Preis-Alarme kommen auf dieses Gerät.',
+        off: 'Aus – für Preis-Alarme einschalten.',
+        denied: 'Blockiert – in den Geräte-Einstellungen für diese App erlauben.',
+        'ios-install': 'Auf dem iPhone erst die App installieren und vom Home-Bildschirm öffnen.',
+        'not-configured': 'Noch nicht eingerichtet (vapidPublicKey in config.js).',
+        unsupported: 'Dieser Browser unterstützt keine Push-Nachrichten.',
+      }[state] || '';
+    }
+
+    function pushButton(state, demo) {
+      if (demo) return null;
+      if (state === 'off') {
+        return h('button', { class: 'btn small', type: 'button', text: 'Einschalten', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { await enablePush(ctx.backend, ctx.household, ctx.config); toast('Benachrichtigungen sind an 🔔'); } catch (err) { toast(err.message); }
+          render();
+        } });
+      }
+      if (state === 'enabled') {
+        return h('button', { class: 'btn small secondary', type: 'button', text: 'Ausschalten', onclick: async () => {
+          try { await disablePush(ctx.backend); toast('Benachrichtigungen aus'); } catch (err) { toast(err.message); }
+          render();
+        } });
+      }
+      return null;
+    }
+
+    async function share(household) {
+      const url = location.origin + location.pathname;
+      const text = `Komm in unseren Haushalt „${household.name}“ in der App ${ctx.appName}: ${url}\nEinladungscode: ${household.invite_code}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: ctx.appName, text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(text); toast('Einladung kopiert – jetzt z. B. per WhatsApp schicken.'); } catch { toast(household.invite_code); }
+    }
+
+    function changePassword() {
+      const pw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', minlength: '8', placeholder: 'Mindestens 8 Zeichen' });
+      const error = h('div', { class: 'form-error' });
+      const sheet = openSheet({
+        title: 'Passwort ändern',
+        body: [h('label', { class: 'field' }, h('span', { text: 'Neues Passwort' }), pw), error],
+        footer: [h('button', { class: 'btn', type: 'button', text: 'Speichern', onclick: async () => {
+          if (pw.value.length < 8) { error.textContent = 'Mindestens 8 Zeichen.'; return; }
+          try { await ctx.backend.updatePassword(pw.value); sheet.close(); toast('Passwort geändert'); } catch (e) { error.textContent = e.message; }
+        } })],
+      });
+    }
+
+    async function leave() {
+      const ok = await confirmDialog(`Haushalt „${ctx.household.name}“ wirklich verlassen? Mit dem Einladungscode kannst du später wieder beitreten.`, { title: 'Haushalt verlassen', ok: 'Verlassen', danger: true });
+      if (!ok) return;
+      try {
+        await disablePush(ctx.backend).catch(() => {});
+        await ctx.backend.remove('members', { household_id: ctx.household.id, user_id: ctx.user.id });
+        await ctx.reloadHousehold();
+      } catch (e) { toast(e.message); }
+    }
+
+    const offHousehold = ctx.onHouseholdChange(render);
+    const offInstall = onInstallChange(render);
+    await render();
+    return {
+      show() { render(); },
+      destroy() { offHousehold(); offInstall(); },
+    };
+  },
+};

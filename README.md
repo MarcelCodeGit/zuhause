@@ -1,0 +1,255 @@
+# 🏠 Zuhause – eure gemeinsame App
+
+Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft und sich zwischen allen Geräten synchronisiert. Sie gehört euch, braucht keinen App Store und ist an keinen Anbieter wie Claude gebunden.
+
+**Was drin ist:**
+
+- **🛒 Einkaufsliste:** Kacheln mit Bild, sortiert nach eurem Weg durch den Laden, mehrere Listen (Supermarkt, Drogerie …), Mengen wie „2 l Milch“, Synchronisierung in Echtzeit. Funktioniert auch im Laden ohne Netz. Dazu:
+  - **Rezept einfügen:** eine ganze Zutatenliste auf einmal, Mengen werden erkannt
+  - **Spracheingabe:** „Milch, Eier und zwei Liter Wasser“
+  - **Einkaufsmodus:** Bildschirm bleibt an, Fortschritt, und die App **lernt euren Weg durch den Laden**
+  - Wer hat was eingetragen (Initiale), **Neues** vom anderen Handy ist markiert, „… kauft gerade ein“-Hinweis
+  - **Oft gekauft** zum schnellen Nachlegen, **Liste teilen** als Text
+- **✈️ Reise-Preiswächter:** beobachtet Flüge, Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
+  - **„Überall hin“:** günstige Ziele ab eurem Flughafen, z. B. „ein Wochenende im Mai, Strand, max. 3 Std. Flug“
+  - **Googles Einschätzung** („Preis gerade niedrig – üblich 210–320 €“) und auf Wunsch ein Alarm bei **neuem Tiefstpreis**
+  - **Filter:** Abflugzeiten und Flugdauer, Pool, Klimaanlage, kostenlose Stornierung
+  - **Detailansicht** mit großem Preisverlauf, Angebot teilen, **Archiv** vergangener Reisen (als Vorlage kopierbar)
+  - **Wochenrückblick** sonntags per Push
+- **📲 App-Symbol** auf dem Home-Bildschirm bzw. im Startmenü, mit der Zahl offener Einkäufe am Symbol und Schnellzugriffen per langem Druck.
+- **🧩 Erweiterbar:** Neue Bereiche (Tabs) lassen sich als Modul ergänzen, siehe unten.
+
+**Was ihr braucht:** drei kostenlose Konten (GitHub, Supabase, SerpApi) und einmalig etwa 30 Minuten. Danach läuft alles von selbst.
+
+> 💡 **Ausprobieren ohne Einrichtung:** Solange `docs/config.js` leer ist, läuft die App im **Demo-Modus** mit Beispieldaten, aber nur auf dem einen Gerät.
+
+---
+
+## So funktioniert es
+
+```
+ iPhone ─┐                                   ┌─ GitHub Pages: liefert die App aus
+ Android ─┼──► App (läuft im Browser) ◄──────┤
+ Windows ─┘          │                       └─ GitHub Actions: alle 3 Std. Preise prüfen
+                     ▼                                   │
+               Supabase (Login + Daten, EU) ◄────────────┤
+                                                         ▼
+                     SerpApi (Google Flights, Skyscanner, Google Hotels, Airbnb – deutscher Markt) → Push an eure Geräte
+```
+
+---
+
+## Einrichtung Schritt für Schritt
+
+### Schritt 1 – GitHub: App hochladen
+
+1. Konto anlegen auf [github.com](https://github.com) (kostenlos).
+2. Oben rechts auf **+ → New repository** klicken.
+   - Name: `zuhause` (oder ein anderer Name, der dann Teil der Adresse wird)
+   - **Public** auswählen. Nur so sind Seite und automatische Suche kostenlos. Im Code stehen keine Passwörter, die bleiben in den „Secrets“ (Schritt 6).
+   - **Create repository** klicken.
+3. Auf der leeren Repo-Seite auf **uploading an existing file** klicken. Den **Inhalt** des entpackten ZIP-Ordners (also `docs`, `worker`, `supabase`, `.github`, `README.md` …) ins Fenster ziehen und mit **Commit changes** bestätigen.
+   - ⚠️ Der Ordner `.github` ist auf Mac und Linux versteckt. Auf dem Mac blendest du ihn im Finder mit **⌘ + ⇧ + .** ein.
+   - Prüfen: Im Repo muss es die Datei `.github/workflows/preiswaechter.yml` geben. Falls nicht: **Add file → Create new file**, als Namen `.github/workflows/preiswaechter.yml` eintippen, den Inhalt aus dem ZIP hineinkopieren und speichern.
+4. **Settings → Pages**: Unter „Build and deployment“ als **Source** „Deploy from a branch“ wählen, als **Branch** `main` und den Ordner **`/docs`**, dann **Save**.
+5. Nach 1–2 Minuten ist die App online unter
+   **`https://DEIN-GITHUB-NAME.github.io/zuhause/`**
+   Sie läuft jetzt im Demo-Modus. Die Adresse brauchst du gleich noch.
+
+### Schritt 2 – Supabase: Datenbank & Login
+
+1. Konto anlegen auf [supabase.com](https://supabase.com). Die Anmeldung mit GitHub geht am schnellsten.
+2. **New project** anlegen:
+   - Name: `zuhause`
+   - Database Password: **Generate** klicken und das Passwort sicher aufbewahren (wird später nicht gebraucht, aber gut zu haben)
+   - Region: **Central EU (Frankfurt)**
+   - Dann etwa 2 Minuten warten, bis das Projekt bereit ist.
+3. Links auf **SQL Editor → New query** gehen. Den kompletten Inhalt von `supabase/schema.sql` einfügen und auf **Run** klicken. Unten sollte „Success“ stehen.
+4. Links auf **Authentication → Sign In / Providers → Email** gehen und **„Confirm email“ ausschalten**, dann speichern.
+   *Warum?* Der eingebaute Mailversand von Supabase schickt nur an Mitglieder des Supabase-Teams. Ohne diese Einstellung könnte sich deine Freundin nicht registrieren.
+5. Unter **Authentication → URL Configuration** bei **Site URL** deine App-Adresse aus Schritt 1 eintragen.
+6. Die Schlüssel holen (**Project Settings → API Keys**, ggf. „Create new API keys“ klicken):
+   - **Publishable key** (beginnt mit `sb_publishable_…`) → kommt in `config.js` (Schritt 4)
+   - **Secret key** (beginnt mit `sb_secret_…`, auf „Reveal“ klicken) → kommt **nur** in GitHub Secrets (Schritt 6)
+   - Die **Project URL** (`https://xxxx.supabase.co`) steht unter **Project Settings → Data API** oder über den Knopf **Connect** oben.
+
+### Schritt 3 – Schlüssel für Push-Nachrichten erzeugen
+
+1. Öffne **`https://DEIN-GITHUB-NAME.github.io/zuhause/tools/vapid.html`** und tippe auf **Schlüssel erzeugen**. Das passiert nur in deinem Browser, es wird nichts verschickt.
+2. Es erscheinen zwei Schlüssel:
+   - **Public Key** → kommt in `config.js` **und** als Secret `VAPID_PUBLIC_KEY` zu GitHub
+   - **Private Key** → kommt **nur** als Secret `VAPID_PRIVATE_KEY` zu GitHub
+3. Lass das Fenster offen, bis du beide eingetragen hast.
+
+### Schritt 4 – `config.js` ausfüllen
+
+Öffne im GitHub-Repo die Datei `docs/config.js` und klicke auf den Stift (✏️ Edit). Trage diese drei Werte ein:
+
+```js
+supabaseUrl: "https://xxxx.supabase.co",
+supabaseKey: "sb_publishable_…",
+vapidPublicKey: "BN…",
+```
+
+Speichere mit **Commit changes**. Nach etwa einer Minute ist die App kein Demo mehr.
+
+> 🔒 In `config.js` stehen nur öffentliche Schlüssel. Den Secret Key von Supabase und den Private Key niemals hier eintragen!
+
+### Schritt 5 – SerpApi: Preise abfragen
+
+1. Konto anlegen auf [serpapi.com](https://serpapi.com). Der Free-Plan hat 250 Suchen pro Monat.
+2. Im Dashboard den **Private API Key** kopieren. Der eine Schlüssel gilt für alle Quellen: Google, Skyscanner und Airbnb.
+
+### Schritt 6 – GitHub Secrets & Preiswächter starten
+
+1. Im Repo auf **Settings → Secrets and variables → Actions → New repository secret** gehen und diese fünf Secrets anlegen:
+
+   | Name | Wert |
+   |---|---|
+   | `SUPABASE_URL` | Project URL aus Schritt 2 |
+   | `SUPABASE_SECRET_KEY` | Secret key `sb_secret_…` aus Schritt 2 |
+   | `SERPAPI_KEY` | API Key aus Schritt 5 |
+   | `VAPID_PUBLIC_KEY` | Public Key aus Schritt 3 |
+   | `VAPID_PRIVATE_KEY` | Private Key aus Schritt 3 |
+
+2. Oben auf den Reiter **Actions** gehen. Falls gefragt, die Workflows mit „I understand my workflows, go ahead and enable them“ aktivieren.
+3. Links **Preiswächter** wählen, dann **Run workflow → Run workflow**. Nach etwa 30 Sekunden sollte ein grüner Haken erscheinen ✅. Ab jetzt läuft die Suche alle 3 Stunden automatisch.
+
+### Schritt 7 – Auf euren Geräten installieren
+
+**Beide öffnen die App-Adresse** auf dem Handy:
+
+- **iPhone:** in **Safari** öffnen → Teilen-Symbol (bei neueren iOS-Versionen zuerst auf „…“ tippen) → **Zum Home-Bildschirm** → „Als Web-App öffnen“ eingeschaltet lassen → **Hinzufügen**. Danach die App **immer über das neue Symbol** öffnen, nur dann gibt es Push-Nachrichten (ab iOS 16.4).
+- **Android:** in **Chrome** öffnen → Menü ⋮ → **App installieren**. In der App erscheint auch ein Knopf „Installieren“.
+- **Windows-PC:** in **Edge** oder **Chrome** öffnen → Installieren-Symbol rechts in der Adressleiste. Danach steht die App im Startmenü und lässt sich an die Taskleiste anheften.
+
+**Dann:**
+
+1. **Du:** auf **Registrieren** tippen → **Neuen Haushalt anlegen**.
+2. In der App unter **Mehr** den **Einladungscode** teilen.
+3. **Deine Freundin:** registriert sich → **Mit Einladungscode beitreten**.
+4. **Auf jedem Gerät:** unter **Reisen** oder **Mehr** die Benachrichtigungen **einschalten**.
+5. Test: GitHub → Actions → Preiswächter → **Run workflow** und den Haken bei *Test-Benachrichtigung* setzen. Kurz danach sollten alle Geräte piepen 🔔.
+
+### Schritt 8 – Abschließen (empfohlen)
+
+Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich niemand Fremdes ein Konto anlegt: Supabase → **Authentication → Sign In / Providers** → **„Allow new users to sign up“ ausschalten**.
+
+---
+
+## Benutzung
+
+**Einkaufsliste**
+
+- **Oben eintippen:** Beim Tippen erscheinen passende Artikel mit Bild. „2 l Milch“ oder „Milch, laktosefrei“ trägt Menge bzw. Notiz gleich mit ein.
+- **Kachel antippen** = gekauft. Die Kachel wandert nach unten zu „Zuletzt gekauft“, und ein Tipp dort setzt sie wieder auf die Liste. Mit **„Oft“** statt „Zuletzt“ stehen die Dauerbrenner vorne.
+- **Lange drücken** (am PC Rechtsklick) öffnet das Bearbeiten-Fenster: Name, Menge, Abteilung, Bild, in eine andere Liste verschieben oder entfernen. Geänderte Bilder und Abteilungen merkt sich die App für das nächste Mal.
+- **Mehrere auf einmal:** Eine Zutatenliste (z. B. aus einem Rezept oder einem Chat) einfach ins Suchfeld einfügen, oder über **⋮ → Mehrere auf einmal**. Die App zeigt eine Vorschau mit Bildern und Mengen. Was schon auf der Liste steht und Grundzutaten wie Salz und Pfeffer sind abgewählt.
+- **🎤 Mikrofon im Suchfeld:** „Milch, Eier und zwei Liter Wasser“ sagen. Ein einzelner Artikel landet direkt auf der Liste, mehrere erst in der Vorschau. (Gibt es nur in Browsern mit Spracherkennung, z. B. Chrome, Edge und Safari.)
+- **Einkaufen** oben: startet den Einkaufsmodus. Der Bildschirm bleibt an, oben steht „5 von 12“, und deine Freundin sieht in ihrer App „… kauft gerade ein“ – was sie jetzt einträgt, siehst du sofort. Mit **Fertig** endet der Einkauf. Dabei **lernt die App die Reihenfolge**, in der ihr die Abteilungen abgehakt habt, und sortiert die Liste beim nächsten Mal so (abschaltbar unter ⋮ → Reihenfolge im Laden).
+- **Wer hat was eingetragen:** Kacheln vom anderen Handy tragen dessen Initiale. Was neu ist, seit du die Liste zuletzt angeschaut hast, ist orange markiert.
+- **⋮ oben rechts:** Mehrere auf einmal, Spracheingabe, Einkaufsmodus, **Liste teilen** (als Text, z. B. für WhatsApp) und die **Reihenfolge der Abteilungen** von Hand festlegen (pro Liste).
+- **Listenname oben antippen:** Listen wechseln, neu anlegen oder umbenennen.
+- **Offline:** einfach weiter abhaken. Oben steht dann „x warten“, und alles wird übertragen, sobald wieder Netz da ist.
+
+**Preiswächter**
+
+- Mit **Neu** wählt ihr Flug, „Überall hin“, Hotel, Ferienwohnung oder Villa und tragt Ziel, Daten, Personen und **Höchstpreis** ein.
+  - **Flug:** Flughafen-Codes, auch mehrere wie „FRA, HHN“. Der Preis gilt für alle Reisenden zusammen, inklusive Rückflug. Unter **Mehr Filter** stellt ihr ein, wann Hin- und Rückflug frühestens bzw. spätestens starten und wie lange ein Flug höchstens dauern darf.
+  - **Überall hin:** nur der Abflughafen, ein Monat (oder „die nächsten 6 Monate“), Wochenende / 1 Woche / 2 Wochen und auf Wunsch eine Reise-Art wie Strand oder Ski. Google sucht die günstigsten Ziele und Termine selbst aus. Ihr bekommt eine Nachricht, sobald ein Ziel unter eure Schwelle fällt (Preis hin & zurück, alle Reisenden). Kostet 1 Suche pro Prüfung.
+  - **Unterkünfte:** Ort oder Region („Mallorca“, „Toskana“). Der Preis gilt für den ganzen Aufenthalt. Unter **Mehr Filter**: Pool, Klimaanlage, kostenlos stornierbar. (Kostenlose Stornierung filtert Google Hotels nur bei Hotels, Airbnb bei allen Unterkünften.)
+- Unter **„Wo suchen?“** wählt ihr die Quellen aus:
+  - **Flüge:** Google Flights und Skyscanner. Skyscanner nutzt nur den ersten Flughafen-Code je Richtung.
+  - **Unterkünfte:** Google Hotels und Airbnb. Google Hotels vergleicht dabei auch **Booking.com**, Expedia, Hotels.com und die Seiten der Hotels selbst und nennt das günstigste Portal, z. B. „über Booking.com“.
+  - **Deutsche Preise:** Alle Quellen suchen so, wie es jemand in Deutschland tun würde: Google mit Region Deutschland, Skyscanner mit deutschem Markt, Airbnb über airbnb.de. Booking.com wird bewusst nicht direkt abgefragt. Booking richtet die Preise nach dem Land, aus dem gesucht wird, und das lässt sich über SerpApi nicht festlegen. Über Google kommen dagegen die deutschen Booking-Preise.
+  - **Kosten:** Jede Quelle kostet pro Suche eine eurer Gratis-Suchen, das Formular rechnet es vor.
+- Jede Karte zeigt den aktuellen Bestpreis, den **Preisvergleich je Quelle**, den Verlauf als Kurve, das günstigste Angebot und Links zu den Anbietern. Bei Flügen steht dabei **Googles Einschätzung**, ob der Preis gerade niedrig, üblich oder hoch ist. **Gebucht wird beim Anbieter**, nicht in der App.
+- **Details** (oder Tipp auf die Kurve): großer Preisverlauf mit Bestpreis, Höchstpreis und Schnitt, alle Quellen, **Teilen**, Bearbeiten, Kopieren, Pausieren, „Bald neu suchen“ und Löschen.
+- Eine Nachricht kommt, wenn der Preis **unter die Schwelle** fällt, und noch einmal, wenn er danach um mindestens 3 % weiter fällt. Mit **„Auch bei neuem Tiefstpreis melden“** kommt zusätzlich eine Nachricht, wenn der Preis mindestens 2 % unter alles bisher Gesehene fällt, auch wenn er noch über der Schwelle liegt.
+- **Wochenrückblick:** Unter **Mehr** einschalten (gilt für euch beide). Sonntags gegen Abend kommt dann eine Nachricht mit allen Preisen und was sich seit letzter Woche getan hat. Kostet keine Suchen.
+- Vergangene Reisedaten werden automatisch pausiert und landen im **Archiv** unten. Von dort lässt sich ein Wächter als Vorlage für die nächste Reise kopieren.
+
+---
+
+## Kosten & Grenzen
+
+| Dienst | Kostenlos enthalten | Gut zu wissen |
+|---|---|---|
+| **SerpApi** | 250 Suchen/Monat | Jede Prüfung kostet **1 Suche pro Quelle**. Ein Flug mit Google Flights und Skyscanner kostet 1× täglich ca. 60 Suchen im Monat, eine Villa mit Google Hotels und Airbnb ebenfalls ca. 60, „Überall hin“ ca. 30. Filter, Tiefstpreis-Alarm und Wochenrückblick kosten nichts extra. Mit allen Quellen reicht das Gratis-Kontingent also für etwa 4 Wächter; wer „alle 2 Tage“ suchen lässt, kommt doppelt so weit. Skyscanner braucht außerdem einmalig 1 Suche pro neuem Flughafen. Die App zeigt den Verbrauch an, und bei 240 Suchen hört die automatische Suche bis zum Monatsende auf. Mehr Suchen gibt es bei SerpApi ab 25 $/Monat (1.000 Suchen); dann in GitHub unter Settings → Secrets and variables → Actions → **Variables** `MONTHLY_SEARCH_LIMIT` passend erhöhen. |
+| **Supabase** | 500 MB Datenbank, 50.000 Nutzer | Gratis-Projekte werden nach 7 Tagen ohne Aktivität pausiert. Der Preiswächter greift alle 3 Std. auf die Datenbank zu und hält sie so wach. Falls doch einmal pausiert: Dashboard → **Resume project**. |
+| **GitHub** | Pages + Actions für öffentliche Repos | GitHub stoppt Zeitpläne nach 60 Tagen ohne Aktivität. Deshalb macht der Workflow alle ~45 Tage einen winzigen „Lebenszeichen“-Commit. |
+
+**Was eine Web-App nicht kann:**
+
+- **Widgets** mit Inhalt auf dem Homescreen (z. B. die Liste direkt auf dem Startbildschirm) gehen auf iPhone und Android nur mit einer nativen App.
+- Die **Zahl am App-Symbol** gibt es auf iPhone (mit erlaubten Benachrichtigungen) und Windows. Android zeigt stattdessen nur einen Punkt, wenn eine Nachricht da ist.
+- **Schnellzugriffe** per langem Druck aufs Symbol gibt es auf Android und Windows, nicht auf dem iPhone.
+
+- Dass der **Bildschirm im Einkaufsmodus an bleibt**, klappt überall, wo der Browser es erlaubt (Android, Windows, aktuelle iPhones). Wo nicht, geht der Bildschirm wie gewohnt aus – sonst funktioniert alles gleich.
+
+**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist.
+
+---
+
+## Updates einspielen
+
+So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
+
+1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
+2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
+3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+Version 1.3 braucht Schritt 2 (neue Felder für Einkaufsmodus, „Oft gekauft“, Wochenrückblick und „Überall hin“).
+
+---
+
+## Neue Funktionen hinzufügen
+
+Die App ist modular aufgebaut. Ein neuer Tab ist ein Ordner unter `docs/js/modules/` und eine Zeile in `docs/js/modules/index.js`. Eine kommentierte Vorlage liegt in `docs/js/modules/vorlage/vorlage.js`.
+
+Für eigene synchronisierte Daten:
+
+1. In `supabase/schema.sql` eine Tabelle mit `household_id` anlegen und das Muster mit Row Level Security übernehmen. Danach die SQL im Supabase SQL Editor ausführen.
+2. Im Modul `SyncedCollection` aus `docs/js/sync.js` verwenden. Damit gibt es Offline-Modus und Echtzeit-Abgleich automatisch.
+3. In `docs/sw.js` die `VERSION` hochzählen, damit alle Geräte die neue Version laden.
+
+**Mit Claude Code:** Öffne das Repo in Claude Code und beschreibe einfach, was du willst, z. B. *„Füge ein Modul Putzplan hinzu, bei dem Aufgaben wöchentlich zwischen uns rotieren“*. In `CLAUDE.md` steht alles Technische, was Claude dafür wissen muss. Änderungen, die du auf GitHub hochlädst, sind nach etwa einer Minute auf allen Geräten.
+
+**Weitere Preisquellen:** Jede Quelle ist eine eigene Datei in `worker/src/sources/` (`google.mjs`, `skyscanner.mjs`, `airbnb.mjs`, `explore.mjs`). Eine neue Quelle bekommt eine eigene Datei und wird in `worker/src/sources/index.mjs` sowie in `docs/js/modules/travel/common.js` (bei `SOURCES`) eingetragen. SerpApi hat z. B. auch Expedia und Vrbo.
+
+---
+
+## Für Bastler: lokal testen
+
+```bash
+# App (Demo-Modus, ohne Server)
+cd docs && python3 -m http.server 8080      # → http://localhost:8080
+
+# Preiswächter: Tests (ohne Internet)
+cd worker && npm install && npm test
+
+# Preiswächter: echter Lauf, ohne etwas zu speichern oder zu senden
+cd worker && DRY_RUN=1 SUPABASE_URL=… SUPABASE_SECRET_KEY=… SERPAPI_KEY=… \
+  VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… node src/run.mjs
+```
+
+---
+
+## Hilfe, etwas klappt nicht
+
+| Problem | Lösung |
+|---|---|
+| „Die Datenbank ist noch nicht eingerichtet“ | Schritt 2.3 wiederholen (`schema.sql` im SQL Editor ausführen). |
+| „Datenbank-Update nötig“ | Nach einem Update die neue `supabase/schema.sql` im SQL Editor ausführen (siehe „Updates einspielen“). |
+| Mikrofon-Symbol fehlt oder „Mikrofon ist nicht erlaubt“ | Firefox kann keine Spracheingabe. Sonst in den Browser- bzw. App-Einstellungen das Mikrofon für die App-Adresse erlauben. |
+| „Überall hin“ findet nichts | Flugzeit oder Umstiege lockern, einen anderen Monat oder „Die nächsten 6 Monate“ wählen. Google schaut nur etwa 6 Monate voraus. |
+| „E-Mail-Adresse ist noch nicht bestätigt“ | Schritt 2.4: „Confirm email“ ausschalten. Danach neu registrieren oder in Supabase unter Authentication → Users den Nutzer bestätigen. |
+| „Der Supabase-Schlüssel in config.js stimmt nicht“ | In `config.js` gehört der **Publishable** Key (`sb_publishable_…`) hin, nicht der Secret Key. |
+| Preiswächter-Lauf ist rot ❌ | Actions → den Lauf öffnen → „Preise prüfen“ aufklappen. Die Meldung sagt, welches Secret fehlt oder falsch ist. |
+| Keine Push-Nachricht | iPhone: App über das Symbol auf dem Home-Bildschirm öffnen und Benachrichtigungen dort einschalten. Den Test aus Schritt 7.5 ausführen. Wurden die Push-Schlüssel neu erzeugt, müssen beide Stellen (config.js und Secrets) zusammenpassen und jedes Gerät muss Benachrichtigungen neu einschalten. |
+| „Gratis-Suchen für diesen Monat aufgebraucht“ | Weniger Quellen wählen oder seltener suchen lassen (Wächter bearbeiten → „Wo suchen?“ bzw. „Wie oft suchen?“). Ihr könnt auch einzelne Wächter pausieren. Am Monatsanfang geht es weiter. |
+| Eine Quelle zeigt „nicht erreichbar“ | Das betrifft nur diese Quelle, die anderen zählen trotzdem. Meist ist es beim nächsten Lauf wieder weg. Bei Skyscanner kann ein unbekannter Flughafen-Code die Ursache sein. |
+| App zeigt eine alte Version | App schließen und neu öffnen. Bei neuen Versionen erscheint unten „Neu laden“. |
+| Passwort vergessen | Eingeloggt kann man es unter **Mehr → Passwort ändern** ändern. Wenn niemand mehr eingeloggt ist: Supabase → Authentication → Users → Nutzer löschen, neu registrieren und mit dem Einladungscode wieder beitreten. Die Daten des Haushalts bleiben erhalten. |
+
+Viel Spaß – und gute Reise! ✈️🏝️

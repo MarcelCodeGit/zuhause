@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Push-Schlüssel erzeugen</title>
+  <link rel="stylesheet" href="../css/app.css">
+  <style>
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+    h1 { font-size: 26px; margin-bottom: 8px; }
+    .keybox { font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); margin: 6px 0 10px; min-height: 46px; }
+    ol li { margin-bottom: 8px; }
+    .warn { background: var(--deal-soft); padding: 12px 14px; border-radius: 12px; font-size: 14px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>🔑 Push-Schlüssel erzeugen</h1>
+  <p class="muted">Diese Seite erzeugt ein Schlüsselpaar für Push-Nachrichten. Alles passiert nur hier in deinem Browser – nichts wird verschickt oder gespeichert.</p>
+
+  <button class="btn" id="gen" type="button">Schlüssel erzeugen</button>
+
+  <section id="out" hidden>
+    <h2 style="font-size:18px;margin-top:26px">1. Public Key (öffentlich)</h2>
+    <p class="small muted">Kommt in <b>docs/config.js</b> bei <code>vapidPublicKey</code> <b>und</b> als GitHub-Secret <code>VAPID_PUBLIC_KEY</code>.</p>
+    <div class="keybox" id="pub"></div>
+    <button class="btn small secondary" type="button" data-copy="pub">Kopieren</button>
+
+    <h2 style="font-size:18px;margin-top:26px">2. Private Key (geheim!)</h2>
+    <p class="small muted">Kommt <b>nur</b> als GitHub-Secret <code>VAPID_PRIVATE_KEY</code>. Niemals in config.js oder sonst wohin.</p>
+    <div class="keybox" id="priv"></div>
+    <button class="btn small secondary" type="button" data-copy="priv">Kopieren</button>
+
+    <p class="warn" style="margin-top:26px">Beide Schlüssel gehören zusammen. Wenn du später neue erzeugst, müssen beide Stellen aktualisiert werden und jedes Gerät muss Benachrichtigungen einmal neu einschalten.</p>
+  </section>
+</main>
+<script>
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  document.getElementById('gen').addEventListener('click', async () => {
+    if (!crypto?.subtle) { alert('Dieser Browser kann keine Schlüssel erzeugen. Bitte die Seite über https öffnen.'); return; }
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const raw = await crypto.subtle.exportKey('raw', pair.publicKey);   // 65 Bytes, unkomprimiert
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);  // d = privater Schlüssel (32 Bytes)
+    document.getElementById('pub').textContent = b64url(raw);
+    document.getElementById('priv').textContent = jwk.d;
+    document.getElementById('out').hidden = false;
+    document.getElementById('gen').textContent = 'Neue Schlüssel erzeugen';
+  });
+  document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+    const text = document.getElementById(btn.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Kopiert ✓'; } catch { btn.textContent = 'Bitte von Hand markieren'; }
+    setTimeout(() => { btn.textContent = 'Kopieren'; }, 2000);
+  }));
+</script>
+</body>
+</html>
