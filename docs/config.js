@@ -10,13 +10,13 @@ window.ZUHAUSE_CONFIG = {
 
   // Supabase → Project Settings → Data API → Project URL
   // Beispiel: "https://abcdefghijklmnop.supabase.co"
-  supabaseUrl: "",
+  supabaseUrl: "https://rltqqxqvrnlavjuqpemu.supabase.co",
 
   // Supabase → Project Settings → API Keys → Publishable key (beginnt mit "sb_publishable_")
   // Dieser Schlüssel darf öffentlich sein. NIEMALS den "secret key" hier eintragen!
-  supabaseKey: "",
+  supabaseKey: "sb_publishable_35d_ypNkAA_CEJD2651IIg_N19GBYij",
 
   // Öffentlicher Push-Schlüssel aus tools/vapid.html ("Public Key").
   // Den privaten Schlüssel NIEMALS hier eintragen – der gehört nur in GitHub Secrets.
-  vapidPublicKey: "",
+  vapidPublicKey: "BNXlReaWYeAUNEL-tFszhhqDXfR2DHuNptkWdzRUQlReFHy8OQovmnE8rUr30d7L3il4ozY5AWY6jx_qyavRXfU",
 };
