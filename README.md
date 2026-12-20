@@ -13,6 +13,8 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
   - **Vorlagen** (Grillabend, Raclette, euer Wocheneinkauf …) und **Gekauftes in den Vorrat**
 - **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt.
 - **🥗 Ernährung:** privates Tagebuch (nur du siehst deins) mit Zielen für Kalorien, Eiweiß, Kohlenhydrate und Fett. Nährwerte aus dem **Bundeslebensmittelschlüssel** (7.140 Lebensmittel) und **Open Food Facts** (Markenprodukte, Barcode). Rezepte werden automatisch bewertet: kcal, Eiweiß, Kohlenhydrate, Fett pro Portion, „proteinreich“, „leicht“.
+- **💞 Wir:** gemeinsamer **Kalender** mit Müllplan (Foto vom Abfuhrkalender oder Liste einfügen, Serien anlegen und löschen, Push am Vorabend – pro Müllart einzeln schaltbar) und jede Woche **10 Date-Ideen** für Ulm, Memmingen und das Allgäu – passend zu Jahreszeit, Wetter und Veranstaltungen.
+- **💶 Geld:** **Konto** – das Kostenradar fürs gemeinsame Konto (wiederkehrende Kosten, Einzahlung pro Person, 12-Monats-Vorschau). **Sparen & Depot** – Notgroschen, Sparziele, ETF-Depot und Altersvorsorgedepot (gemeinsam oder persönlich) mit Fortschritt, „auf Kurs?“, Verlauf und Rechnern (Sparplan, nötige Rate, Zulage ab 2027). **Steuer** – privat je Person: Studien- und Berufskosten sammeln, mit Erklärung, was zählt, Pauschalen-Rechnern und einem **WISO-Spickzettel**.
 - **🧭 Reiseziel-Guide:** die bekanntesten Sehenswürdigkeiten, Orte, Wanderwege und Buchten rund um euer Ziel (z. B. Madeira oder Barcelona), merken, **auf Tage verteilen** und als Route in Google Maps öffnen.
 - **✈️ Reise-Preiswächter:** Schwerpunkt Flüge mit **flexiblen Daten** (günstigster Termin in einem Zeitraum), **Handgepäck-Trolley für jeden**, Googles Preisverlauf. Beobachtet außerdem Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
   - **„Überall hin“:** günstige Ziele ab eurem Flughafen, z. B. „ein Wochenende im Mai, Strand, max. 3 Std. Flug“
@@ -171,6 +173,14 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - Rezepte bekommen automatisch Nährwerte pro Portion und Merkmale wie **proteinreich**, **leicht** und **ballaststoffreich** – in der Rezeptliste lässt sich danach filtern. Die Werte sind Schätzungen aus den Zutaten; „Zuordnung ansehen“ zeigt, wie gerechnet wurde.
 - Die 7.140 Lebensmittel stehen bewusst **nicht** in den Vorschlägen der Einkaufsliste (dort bleiben die 1.200 Einkaufsartikel übersichtlich) – sie sind für die Nährwerte da.
 
+**Wir**
+
+- **Kalender:** Unten „Wir“ → Kalender. **Müllplan-Foto:** den ausgedruckten Abfuhrkalender fotografieren – die Texterkennung läuft auf dem Gerät (beim ersten Mal ca. 20 Sekunden, braucht Internet für den Download der Erkennung). Kalender mit Kürzeln wie R/B/G/P und Monatsspalten werden verstanden. Danach erscheint eine Liste zum Prüfen: Art ändern, einzelne Termine abwählen, dann übernehmen. Alternativ **Liste einfügen** (z. B. „Restmüll: 04.01. 18.01.2027“).
+- **Serien:** „Termin“ → Müllabholung oder Termin → „Alle 2 Wochen“ usw. bis zu einem Datum. Einen Termin antippen: nur diesen löschen, „ab hier“ oder **ganze Serie löschen** – z. B. wenn jemand anderes im Haus den Gelben Sack rausbringt. Importierte Pläne sind pro Müllart eine Serie.
+- **Erinnerungen** (Glocke): pro Müllart ein Schalter, gilt nur für dich. Am Vorabend gegen 19 Uhr (Sommer 20 Uhr) kommt „Morgen: Restmüll“. Optional auch für andere Termine.
+- **Kosten** (seit 1.8 unter **Geld → Konto**): alles, was vom gemeinsamen Konto abgeht, mit Rhythmus (monatlich, vierteljährlich, jährlich, einmalig). Oben steht, was ihr im Schnitt monatlich braucht und was ihr einzahlt (pro Person einstellbar, z. B. je 200 €). Reicht es nicht, macht die App einen Vorschlag bei gleicher Aufteilung. Mit dem (freiwilligen) **Kontostand** zeigt die 12-Monats-Vorschau, in welchem Monat es eng wird. Kontodaten braucht und speichert die App nicht.
+- **Date-Ideen:** jede Woche 10 Vorschläge aus rund 90 Ideen (Ulm, Memmingen, Allgäu, zu Hause) – passend zur Jahreszeit, bei Regen am Wochenende mehr für drinnen, höchstens so weit entfernt, wie ihr einstellt. Montags kommen Veranstaltungen der Woche dazu (1 Suche pro Woche aus dem SerpApi-Kontingent) und auf Wunsch eine Push-Nachricht. ❤️ merken, ✕ „nicht unser Ding“ (kommt nie wieder), „Gemacht“ mit Sternen und Notiz → euer Album unter „Erlebt“.
+
 **Entdecken** (Reisen → Entdecken)
 
 - Reiseziel suchen oder eines eurer Flugziele antippen. Die App zeigt die bekanntesten **Highlights**, **Orte**, **Natur & Wandern** (inkl. Wanderwegen aus OpenStreetMap), **Strände & Buchten** und **Museen** – sortiert danach, in wie vielen Wikipedia-Sprachen es einen Artikel gibt. Antippen zeigt Beschreibung, Bild und Links.
@@ -214,7 +224,9 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 **Nährwert-Quelle:** Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0. Karlsruhe. Markenprodukte: Open Food Facts (ODbL). Reiseziele: Wikidata (CC0), Wikipedia, OpenStreetMap-Mitwirkende. Die Werte sind Richtwerte und ersetzen keine Ernährungsberatung.
 
-**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist. Das **Ernährungstagebuch** und die Ziele sind per Row Level Security nur für die jeweilige Person lesbar. Beim **Link-Import** ruft eure Supabase-Funktion die Rezeptseite ab; bei **Open Food Facts** und im **Guide** geht nur der Suchbegriff bzw. der Ort an die jeweiligen Dienste.
+**Geld:** Die App speichert nur, was ihr selbst eintragt – keine Kontozugänge, keine IBAN. Prognosen rechnen mit festen Annahmen; das ist keine Anlage- oder Steuerberatung. Steuer-Sätze: Stand Steuerjahr 2026.
+
+**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist. Das **Ernährungstagebuch**, die Ziele und der **Steuerbereich** sind per Row Level Security nur für die jeweilige Person lesbar. Beim **Link-Import** ruft eure Supabase-Funktion die Rezeptseite ab; bei **Open Food Facts** und im **Guide** geht nur der Suchbegriff bzw. der Ort an die jeweiligen Dienste.
 
 ---
 
@@ -225,6 +237,10 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 1.8** („Geld“: Konto, Sparen & Depot, Steuer) braucht Schritt 1, 2 und 3.
+
+**Version 1.7** („Wir“: Kalender, Kostenradar, Date-Ideen) braucht Schritt 1, 2 und 3.
 
 **Version 1.6** (neues Design) braucht nur Schritt 1 und 3 – keine Datenbank-Änderung.
 

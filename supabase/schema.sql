@@ -265,7 +265,7 @@ end $$;
 -- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
 create or replace function public.schema_version()
 returns int language sql immutable set search_path = ''
-as $$ select 15 $$;
+as $$ select 17 $$;
 
 create or replace function public.bump_api_usage(p_month text, p_n int default 1)
 returns int
@@ -576,6 +576,201 @@ declare
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     foreach t in array array['recipes', 'meal_plan', 'pantry_items', 'shopping_templates', 'food_log', 'user_settings', 'trip_spots'] loop
+      if not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 7. „Wir“: gemeinsamer Kalender (inkl. Müllplan), Kostenradar, Date-Ideen (Version 1.7)
+-- =====================================================================
+
+-- Termine und Müllabholungen. Serien teilen sich eine series_id (zum gemeinsamen Löschen).
+create table if not exists public.calendar_events (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  kind         text not null default 'termin' check (kind in ('termin', 'muell')),
+  waste        text check (waste is null or waste in ('rest', 'bio', 'papier', 'gelb', 'glas', 'gruen', 'sonder')),
+  title        text not null default '' check (char_length(title) <= 120),
+  day          date not null,
+  time         text check (time is null or time ~ '^[0-2][0-9]:[0-5][0-9]$'),
+  note         text not null default '' check (char_length(note) <= 300),
+  series_id    uuid,
+  created_by   uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists calendar_events_day_idx on public.calendar_events(household_id, day);
+create index if not exists calendar_events_series_idx on public.calendar_events(series_id);
+
+-- Wiederkehrende Kosten des gemeinsamen Kontos (ohne Kontodaten)
+create table if not exists public.cost_items (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  name         text not null check (char_length(name) between 1 and 80),
+  emoji        text not null default '' check (char_length(emoji) <= 16),
+  amount       numeric(10, 2) not null check (amount > 0 and amount < 1000000),
+  every_months int not null default 1 check (every_months in (0, 1, 2, 3, 4, 6, 12, 24)),
+  next_due     date not null,
+  end_date     date,
+  category     text not null default 'sonstiges' check (char_length(category) <= 30),
+  note         text not null default '' check (char_length(note) <= 200),
+  active       boolean not null default true,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists cost_items_household_idx on public.cost_items(household_id);
+
+-- Date-Ideen: Merken, „nicht unser Ding“, gemacht (mit Sternen und Notiz)
+create table if not exists public.date_log (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  idea_key     text not null check (char_length(idea_key) between 1 and 120),
+  title        text not null default '' check (char_length(title) <= 160),
+  status       text not null check (status in ('like', 'nope', 'done')),
+  rating       int check (rating is null or rating between 1 and 5),
+  note         text not null default '' check (char_length(note) <= 500),
+  done_on      date,
+  created_by   uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists date_log_household_idx on public.date_log(household_id);
+
+-- Veranstaltungen der Woche (schreibt nur der Hintergrund-Job, Mitglieder lesen)
+create table if not exists public.date_events (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  week         text not null check (char_length(week) <= 10),
+  title        text not null check (char_length(title) <= 200),
+  when_text    text not null default '' check (char_length(when_text) <= 120),
+  day          date,
+  venue        text not null default '' check (char_length(venue) <= 200),
+  address      text not null default '' check (char_length(address) <= 300),
+  link         text check (link is null or (link like 'https://%' and char_length(link) <= 800)),
+  thumbnail    text check (thumbnail is null or (thumbnail like 'https://%' and char_length(thumbnail) <= 800)),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists date_events_household_idx on public.date_events(household_id, week);
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['calendar_events', 'cost_items', 'date_log', 'date_events'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+    execute format('create trigger %I before update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+  end loop;
+  foreach t in array array['calendar_events', 'cost_items', 'date_log'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_all', t);
+    execute format(
+      'create policy %I on public.%I for all to authenticated
+         using (public.is_member(household_id)) with check (public.is_member(household_id))',
+      t || '_all', t);
+  end loop;
+end $$;
+
+drop policy if exists date_events_select on public.date_events;
+create policy date_events_select on public.date_events for select to authenticated
+  using (public.is_member(household_id));
+
+grant select, insert, update, delete on public.calendar_events, public.cost_items, public.date_log to authenticated;
+grant select on public.date_events to authenticated;
+grant all on public.calendar_events, public.cost_items, public.date_log, public.date_events to service_role;
+
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['calendar_events', 'cost_items', 'date_log', 'date_events'] loop
+      if not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 8. „Geld“: Steuer-Sammler (privat je Person) und Spar-/Depotziele (Version 1.8)
+-- =====================================================================
+
+-- Absetzbare Kosten – nur die eigene Person sieht ihre Einträge
+create table if not exists public.tax_items (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year         int not null check (year between 2015 and 2040),
+  category     text not null check (char_length(category) between 1 and 30),
+  title        text not null default '' check (char_length(title) <= 120),
+  amount       numeric(10, 2) not null default 0 check (amount >= 0 and amount < 1000000),
+  meta         jsonb not null default '{}'::jsonb check (jsonb_typeof(meta) = 'object' and pg_column_size(meta) < 2000),
+  day          date,
+  has_receipt  boolean not null default false,
+  note         text not null default '' check (char_length(note) <= 300),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists tax_items_user_idx on public.tax_items(user_id, year);
+
+-- Sparziele, Notgroschen, Depots (gemeinsam oder persönlich, für beide sichtbar)
+create table if not exists public.savings_goals (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  owner_id     uuid references auth.users(id) on delete set null,
+  kind         text not null default 'ziel' check (kind in ('notgroschen', 'ziel', 'depot', 'av')),
+  name         text not null check (char_length(name) between 1 and 80),
+  emoji        text not null default '' check (char_length(emoji) <= 16),
+  target       numeric(12, 2) check (target is null or (target >= 0 and target < 100000000)),
+  target_date  date,
+  balance      numeric(12, 2) not null default 0 check (balance > -100000000 and balance < 100000000),
+  monthly      numeric(10, 2) not null default 0 check (monthly >= 0 and monthly < 1000000),
+  rate         numeric(5, 2) not null default 0 check (rate between -50 and 50),
+  history      jsonb not null default '[]'::jsonb check (jsonb_typeof(history) = 'array' and pg_column_size(history) < 8000),
+  note         text not null default '' check (char_length(note) <= 300),
+  position     int not null default 0,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists savings_goals_household_idx on public.savings_goals(household_id);
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['tax_items', 'savings_goals'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+    execute format('create trigger %I before update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+  end loop;
+end $$;
+
+drop policy if exists tax_items_own on public.tax_items;
+create policy tax_items_own on public.tax_items for all to authenticated
+  using (user_id = auth.uid() and public.is_member(household_id))
+  with check (user_id = auth.uid() and public.is_member(household_id));
+
+drop policy if exists savings_goals_all on public.savings_goals;
+create policy savings_goals_all on public.savings_goals for all to authenticated
+  using (public.is_member(household_id))
+  with check (public.is_member(household_id) and (owner_id is null or exists (
+    select 1 from public.members m where m.household_id = savings_goals.household_id and m.user_id = savings_goals.owner_id)));
+
+grant select, insert, update, delete on public.tax_items, public.savings_goals to authenticated;
+grant all on public.tax_items, public.savings_goals to service_role;
+
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['tax_items', 'savings_goals'] loop
       if not exists (select 1 from pg_publication_tables
                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);

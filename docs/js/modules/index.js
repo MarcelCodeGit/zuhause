@@ -13,6 +13,8 @@
 export const MODULES = [
   { id: 'einkauf', title: 'Einkauf', icon: 'cart', tagline: '', load: () => import('./shopping/shopping.js') },
   { id: 'kueche', title: 'Küche', icon: 'pot', tagline: 'Was kochen wir heute?', load: () => import('./kitchen/kitchen.js') },
+  { id: 'wir', title: 'Wir', icon: 'heart', tagline: 'Kalender & Date-Ideen', load: () => import('./wir/wir.js') },
+  { id: 'geld', title: 'Geld', icon: 'wallet', tagline: 'Konto, Sparen & Steuer', load: () => import('./geld/geld.js') },
   { id: 'reisen', title: 'Reisen', icon: 'plane', tagline: 'Preise & Ziele im Blick', load: () => import('./travel/travel.js') },
   // { id: 'vorlage', title: 'Vorlage', icon: 'list', load: () => import('./vorlage/vorlage.js') },
   { id: 'mehr', title: 'Mehr', icon: 'more', tagline: 'Haushalt & Einstellungen', load: () => import('./settings/settings.js') },

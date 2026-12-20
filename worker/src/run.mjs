@@ -8,6 +8,7 @@ import {
   decide, isExpired, buildNotification, monthKey, startOfNextMonth, readConfig, isDigestTime, weekKey, buildDigest,
 } from './evaluate.mjs';
 import { createPusher } from './push.mjs';
+import { isReminderTime, isDatesTime, sendReminders, runDates } from './wir.mjs';
 
 export async function main({
   env = process.env,
@@ -33,6 +34,14 @@ export async function main({
     } catch (e) {
       log(`⚠️  Wochenrückblick übersprungen: ${e.message} (Tipp: supabase/schema.sql nach Updates erneut ausführen)`);
     }
+  }
+  // „Wir“: Müll-Erinnerung am Vorabend, montags Date-Ideen
+  const helpers = { db, send, now, log, cfg, rows, notifyUser };
+  if (isReminderTime(now())) {
+    try { await sendReminders(helpers); } catch (e) { log(`⚠️  Erinnerungen übersprungen: ${e.message} (Tipp: supabase/schema.sql nach Updates erneut ausführen)`); }
+  }
+  if (isDatesTime(now())) {
+    try { await runDates({ ...helpers, call: budgetedCall({ cfg, db, fetchImpl, now }) }); } catch (e) { log(`⚠️  Date-Ideen übersprungen: ${e.message}`); }
   }
   return code;
 }
@@ -207,7 +216,31 @@ function dbCache(db, cfg) {
   };
 }
 
+// SerpApi-Aufruf mit Monatsbudget (für Zusatzfunktionen außerhalb der Preiswächter)
+function budgetedCall({ cfg, db, fetchImpl, now }) {
+  return async (params) => {
+    const month = monthKey(now());
+    const used = rows(await db.from('api_usage').select('searches').eq('month', month))[0]?.searches ?? 0;
+    if (used >= cfg.monthlyLimit - 5) throw new BudgetError(); // Reserve für die Preiswächter
+    const res = await callSerpApi(params, { apiKey: cfg.serpApiKey, fetchImpl });
+    await bumpUsage(db, month, used, cfg);
+    return res;
+  };
+}
+
 // ---------- Benachrichtigungen ----------
+async function notifyUser(db, send, userId, payload, log, cfg) {
+  const subs = rows(await db.from('push_subscriptions').select('endpoint, p256dh, auth, device').eq('user_id', userId));
+  let delivered = 0;
+  for (const sub of subs) {
+    if (cfg.dryRun) { log(`   [Test] würde an ${sub.device || 'Gerät'} senden: ${payload.title}`); continue; }
+    const r = await send(sub, payload);
+    if (r.ok) { delivered++; continue; }
+    if (r.gone) await db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  }
+  return delivered;
+}
+
 async function notifyHousehold(db, send, householdId, payload, log, cfg) {
   const subs = rows(await db.from('push_subscriptions').select('endpoint, p256dh, auth, device').eq('household_id', householdId));
   if (!subs.length) {

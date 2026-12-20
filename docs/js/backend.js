@@ -189,8 +189,8 @@ export class SupabaseBackend {
 // =====================================================================
 //  Demo-Modus: alles im Browser-Speicher, zum Ausprobieren ohne Server
 // =====================================================================
-export const SCHEMA_VERSION = 15; // muss zu supabase/schema.sql (Funktion schema_version) passen
-const DEMO_KEY = 'zuhause-demo-db-v6';
+export const SCHEMA_VERSION = 17; // muss zu supabase/schema.sql (Funktion schema_version) passen
+const DEMO_KEY = 'zuhause-demo-db-v8';
 const DEMO_USER = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@zuhause.app' };
 
 export class DemoBackend {
@@ -383,7 +383,7 @@ function demoSeed() {
   const monthName = new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(target);
   return {
     meta: { created: iso(0) },
-    households: [{ id: hid, name: 'Unser Zuhause', invite_code: 'DEMO2026', settings: { weekly_digest: false }, created_at: iso(86400000 * 30) }],
+    households: [{ id: hid, name: 'Unser Zuhause', invite_code: 'DEMO2026', settings: { weekly_digest: false, cost: { split: { [DEMO_USER.id]: 200, [PARTNER]: 200 }, balance: { amount: 640, date: todayISO(-3) } }, dates: { home: 'memmingen', maxMin: 90 } }, created_at: iso(86400000 * 30) }],
     members: [
       { household_id: hid, user_id: DEMO_USER.id, display_name: 'Du', joined_at: iso(86400000 * 30) },
       { household_id: hid, user_id: PARTNER, display_name: 'Partnerin', joined_at: iso(86400000 * 29) },
@@ -505,6 +505,8 @@ function demoSeed() {
     ],
     price_points: points,
     ...demoKitchen(hid, iso),
+    ...demoWir(hid, iso),
+    ...demoGeld(hid, iso),
     push_subscriptions: [],
     api_usage: [{ month: new Date().toISOString().slice(0, 7), searches: 37 }],
   };
@@ -551,8 +553,61 @@ function demoKitchen(hid, iso) {
       kcal: 1500 + ((d * 337) % 700), protein: 70 + ((d * 13) % 40), carbs: 180, fat: 60, fiber: 20, created_at: iso(d * 864e5), updated_at: iso(d * 864e5) });
   }
   return {
-    recipes, meal_plan: plan, pantry_items: pantry, food_log: log, user_settings: [],
+    recipes, meal_plan: plan, pantry_items: pantry, food_log: log,
+    user_settings: [{ id: uuid(), household_id: hid, user_id: DEMO_USER.id, settings: { tax: { profiles: { [new Date().getFullYear()]: 'master' } } }, created_at: iso(1e8), updated_at: iso(1e8) }],
     shopping_templates: [{ id: uuid(), household_id: hid, name: 'Unser Wocheneinkauf', emoji: '🏠', items: ['Milch', 'Skyr', 'Haferflocken', 'Bananen', 'Äpfel', 'Brot', 'Eier', 'Gurke', 'Tomaten'], created_at: iso(4e8), updated_at: iso(4e8) }],
     trip_spots: [],
   };
+}
+
+// „Wir“ im Demo-Modus: Müllplan als Serien, zwei Termine, Kosten, ein paar Date-Einträge
+// „Geld“ im Demo-Modus: drei Töpfe und ein paar Steuer-Einträge (Masterstudium)
+function demoGeld(hid, iso) {
+  const y = new Date().getFullYear();
+  const hist = (vals) => vals.map((v, i) => ({ d: todayISO(-30 * (vals.length - 1 - i)), v }));
+  const goal = (o) => ({ id: uuid(), household_id: hid, owner_id: null, target: null, target_date: null, note: '', position: 0, created_at: iso(5e9), updated_at: iso(1e8), ...o });
+  const savings_goals = [
+    goal({ kind: 'notgroschen', name: 'Notgroschen', emoji: '🛟', balance: 3200, target: 5000, monthly: 150, rate: 2.2, history: hist([2400, 2550, 2700, 2850, 3050, 3200]), note: 'Tagesgeld', position: 0 }),
+    goal({ kind: 'ziel', name: 'Urlaub Japan', emoji: '✈️', balance: 1150, target: 4500, target_date: `${y + 1}-09-01`, monthly: 200, rate: 2, history: hist([450, 650, 850, 1150]), position: 1 }),
+    goal({ kind: 'depot', name: 'ETF-Depot', emoji: '📈', owner_id: DEMO_USER.id, balance: 6840, monthly: 100, rate: 6, history: hist([5900, 6120, 6010, 6380, 6600, 6840]), note: 'MSCI World', position: 2 }),
+  ];
+  const t = (category, title, meta, day, has_receipt = true) => ({ id: uuid(), household_id: hid, user_id: DEMO_USER.id, year: y, category, title, amount: 0, meta, day, has_receipt, note: '', created_at: iso(1e8), updated_at: iso(1e8) });
+  const tax_items = [
+    t('fahrt', 'Fahrten zur Uni', { km: 24, days: 110 }, null, false),
+    t('homeoffice', 'Lernen zu Hause', { days: 95 }, null, false),
+    t('semester', 'Semesterbeitrag WiSe', { amount: 168.5 }, `${y}-09-15`),
+    t('semester', 'Semesterbeitrag SoSe', { amount: 168.5 }, `${y}-02-20`),
+    t('arbeitsmittel', 'Laptop', { price: 1199, kind: 'computer', share: 80 }, `${y}-04-08`),
+    t('literatur', 'Fachbücher & Druck Masterarbeit', { amount: 96.4 }, `${y}-11-02`, false),
+    t('telefon', 'Handy & Internet', { monthly: 45, months: 12 }, null, false),
+  ];
+  return { savings_goals, tax_items };
+}
+
+function demoWir(hid, iso) {
+  const ev = [];
+  const base = { household_id: hid, time: null, note: '', created_by: DEMO_USER.id, created_at: iso(1e8), updated_at: iso(1e8) };
+  const monday = (() => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
+  const iso2 = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const series = (waste, offsetDays, everyDays, n) => {
+    const sid = uuid();
+    for (let i = 0; i < n; i++) {
+      const d = new Date(monday); d.setDate(d.getDate() + offsetDays + i * everyDays);
+      ev.push({ ...base, id: uuid(), kind: 'muell', waste, title: '', day: iso2(d), series_id: sid });
+    }
+  };
+  series('rest', 0, 14, 14); series('bio', 3, 14, 14); series('gelb', 10, 14, 14); series('papier', 12, 56, 4);
+  ev.push({ ...base, id: uuid(), kind: 'termin', waste: null, title: 'Geburtstag Mama', day: todayISO(5), time: null, series_id: null });
+  ev.push({ ...base, id: uuid(), kind: 'termin', waste: null, title: 'Zahnarzt', day: todayISO(9), time: '08:30', series_id: null });
+  const c = (name, emoji, amount, every_months, next_due) => ({ id: uuid(), household_id: hid, name, emoji, amount, every_months, next_due, end_date: null, category: 'sonstiges', note: '', active: true, created_at: iso(2e8), updated_at: iso(2e8) });
+  const cost_items = [
+    c('Lebensmittel', '🛒', 300, 1, todayISO(12)), c('Strom', '⚡', 72, 1, todayISO(8)), c('Internet', '🌐', 35, 1, todayISO(4)),
+    c('Streaming', '🎬', 13.99, 1, todayISO(15)), c('Rundfunkbeitrag', '📺', 55.08, 3, todayISO(26)), c('Haftpflicht', '🛡️', 65.4, 12, todayISO(70)),
+    c('Hausrat', '🏡', 89, 12, todayISO(130)), c('Urlaub Madeira', '✈️', 1200, 0, todayISO(160)),
+  ];
+  const date_log = [
+    { id: uuid(), household_id: hid, idea_key: 'blautopf', title: 'Blautopf in Blaubeuren', status: 'done', rating: 5, note: 'Unglaublich blau – nächstes Mal mit Wanderung.', done_on: todayISO(-40), created_by: DEMO_USER.id, created_at: iso(3e9), updated_at: iso(3e9) },
+    { id: uuid(), household_id: hid, idea_key: 'nebelhorn', title: 'Nebelhorn & Gipfelblick', status: 'like', rating: null, note: '', done_on: null, created_by: DEMO_USER.id, created_at: iso(2e9), updated_at: iso(2e9) },
+  ];
+  return { calendar_events: ev, cost_items, date_log, date_events: [] };
 }

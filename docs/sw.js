@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v1.6.0';
+const VERSION = 'zuhause-v1.8.0';
 const SHELL = [
   './',
   'index.html',
@@ -36,6 +36,18 @@ const SHELL = [
   'js/modules/travel/detail.js',
   'js/modules/travel/airports.js',
   'js/modules/travel/guide.js',
+  'js/modules/wir/wir.js',
+  'js/modules/wir/common.js',
+  'js/modules/wir/calendar.js',
+  'js/modules/wir/ocr.js',
+  'js/modules/wir/costs.js',
+  'js/modules/wir/dates.js',
+  'js/modules/wir/date-ideas.js',
+  'js/modules/geld/geld.js',
+  'js/modules/geld/calc.js',
+  'js/modules/geld/savings.js',
+  'js/modules/geld/tax.js',
+  'js/modules/geld/tax-rules.js',
   'js/modules/settings/settings.js',
   'vendor/supabase.js',
   'icons/icon.svg',
