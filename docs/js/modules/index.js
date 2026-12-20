@@ -11,6 +11,7 @@
 // =====================================================================
 export const MODULES = [
   { id: 'einkauf', title: 'Einkauf', icon: 'cart', load: () => import('./shopping/shopping.js') },
+  { id: 'kueche', title: 'Küche', icon: 'pot', load: () => import('./kitchen/kitchen.js') },
   { id: 'reisen', title: 'Reisen', icon: 'plane', load: () => import('./travel/travel.js') },
   // { id: 'vorlage', title: 'Vorlage', icon: 'list', load: () => import('./vorlage/vorlage.js') },
   { id: 'mehr', title: 'Mehr', icon: 'more', load: () => import('./settings/settings.js') },

@@ -265,7 +265,7 @@ end $$;
 -- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
 create or replace function public.schema_version()
 returns int language sql immutable set search_path = ''
-as $$ select 13 $$;
+as $$ select 15 $$;
 
 create or replace function public.bump_api_usage(p_month text, p_n int default 1)
 returns int
@@ -415,3 +415,171 @@ begin
 end $$;
 
 -- Fertig. 🎉
+
+
+-- ---------------------------------------------------------------------
+--  6. Version 1.5: Küche (Rezepte, Wochenplan, Vorrat, Vorlagen),
+--     Ernährung (privates Tagebuch, Ziele) und Reiseziel-Guide
+--     Alles idempotent: das Skript darf beliebig oft laufen.
+-- ---------------------------------------------------------------------
+
+create table if not exists public.recipes (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  title        text not null check (char_length(title) between 1 and 120),
+  image_url    text check (image_url is null or (char_length(image_url) <= 800 and image_url ~ '^https://')),
+  source_url   text check (source_url is null or (char_length(source_url) <= 800 and source_url ~ '^https?://')),
+  servings     int  not null default 2 check (servings between 1 and 50),
+  minutes      int  check (minutes is null or minutes between 0 and 2880),
+  ingredients  jsonb not null default '[]'::jsonb check (jsonb_typeof(ingredients) = 'array' and pg_column_size(ingredients) < 60000),
+  steps        jsonb not null default '[]'::jsonb check (jsonb_typeof(steps) = 'array' and pg_column_size(steps) < 60000),
+  tags         jsonb not null default '[]'::jsonb check (jsonb_typeof(tags) = 'array' and pg_column_size(tags) < 4000),
+  nutrition    jsonb check (nutrition is null or (jsonb_typeof(nutrition) = 'object' and pg_column_size(nutrition) < 20000)),
+  favorite     boolean not null default false,
+  created_by   uuid default auth.uid(),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table if not exists public.meal_plan (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  day          date not null,
+  slot         text not null default 'abend' check (slot in ('fruehstueck', 'mittag', 'abend', 'snack')),
+  recipe_id    uuid references public.recipes(id) on delete set null,
+  title        text not null default '' check (char_length(title) <= 120),
+  servings     int  not null default 2 check (servings between 1 and 50),
+  note         text not null default '' check (char_length(note) <= 200),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists meal_plan_day on public.meal_plan (household_id, day);
+
+create table if not exists public.pantry_items (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  name         text not null check (char_length(name) between 1 and 60),
+  emoji        text not null default '' check (char_length(emoji) <= 16),
+  category     text not null default 'sonstiges' check (char_length(category) <= 40),
+  spec         text not null default '' check (char_length(spec) <= 60),
+  best_before  date,
+  created_by   uuid default auth.uid(),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table if not exists public.shopping_templates (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  name         text not null check (char_length(name) between 1 and 60),
+  emoji        text not null default '📝' check (char_length(emoji) <= 16),
+  items        jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array' and pg_column_size(items) < 20000),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+-- Ernährungstagebuch: jede Person sieht nur ihre eigenen Einträge
+create table if not exists public.food_log (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day          date not null,
+  meal         text not null default 'mittag' check (meal in ('fruehstueck', 'mittag', 'abend', 'snack')),
+  label        text not null check (char_length(label) between 1 and 120),
+  recipe_id    uuid references public.recipes(id) on delete set null,
+  food_code    text check (food_code is null or char_length(food_code) <= 40),
+  grams        numeric check (grams is null or (grams > 0 and grams <= 5000)),
+  servings     numeric check (servings is null or (servings > 0 and servings <= 20)),
+  kcal         numeric not null default 0 check (kcal between 0 and 20000),
+  protein      numeric not null default 0 check (protein between 0 and 2000),
+  carbs        numeric not null default 0 check (carbs between 0 and 2000),
+  fat          numeric not null default 0 check (fat between 0 and 2000),
+  fiber        numeric not null default 0 check (fiber between 0 and 500),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists food_log_day on public.food_log (user_id, day);
+
+-- Persönliche Einstellungen (z. B. Ernährungsziele) – nur für einen selbst sichtbar
+create table if not exists public.user_settings (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null default auth.uid() unique references auth.users(id) on delete cascade,
+  settings     jsonb not null default '{}'::jsonb check (jsonb_typeof(settings) = 'object' and pg_column_size(settings) < 8000),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+-- Reiseziel-Guide: gemerkte Orte und Tagesplanung
+create table if not exists public.trip_spots (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  place        text not null check (char_length(place) between 1 and 80),
+  item_key     text not null check (char_length(item_key) between 1 and 80),
+  name         text not null check (char_length(name) between 1 and 120),
+  category     text not null default '' check (char_length(category) <= 30),
+  lat          double precision check (lat is null or lat between -90 and 90),
+  lon          double precision check (lon is null or lon between -180 and 180),
+  day          int check (day is null or day between 0 and 30),
+  position     int not null default 0 check (position between 0 and 1000),
+  note         text not null default '' check (char_length(note) <= 200),
+  image_url    text check (image_url is null or (char_length(image_url) <= 800 and image_url ~ '^https://')),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['recipes', 'meal_plan', 'pantry_items', 'shopping_templates', 'food_log', 'user_settings', 'trip_spots'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+    execute format('create trigger %I before update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+  end loop;
+  -- gehört dem Haushalt
+  foreach t in array array['recipes', 'pantry_items', 'shopping_templates', 'trip_spots'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_all', t);
+    execute format(
+      'create policy %I on public.%I for all to authenticated
+         using (public.is_member(household_id)) with check (public.is_member(household_id))',
+      t || '_all', t);
+  end loop;
+  -- nur die eigene Person
+  foreach t in array array['food_log', 'user_settings'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_own', t);
+    execute format(
+      'create policy %I on public.%I for all to authenticated
+         using (user_id = auth.uid() and public.is_member(household_id))
+         with check (user_id = auth.uid() and public.is_member(household_id))',
+      t || '_own', t);
+  end loop;
+end $$;
+
+-- Wochenplan: ein verknüpftes Rezept muss aus demselben Haushalt stammen
+drop policy if exists meal_plan_all on public.meal_plan;
+create policy meal_plan_all on public.meal_plan for all to authenticated
+  using (public.is_member(household_id))
+  with check (public.is_member(household_id) and (recipe_id is null or exists (
+    select 1 from public.recipes r where r.id = recipe_id and r.household_id = meal_plan.household_id)));
+
+grant select, insert, update, delete on
+  public.recipes, public.meal_plan, public.pantry_items, public.shopping_templates,
+  public.food_log, public.user_settings, public.trip_spots
+  to authenticated;
+grant all on public.recipes, public.meal_plan, public.pantry_items, public.shopping_templates,
+  public.food_log, public.user_settings, public.trip_spots to service_role;
+
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['recipes', 'meal_plan', 'pantry_items', 'shopping_templates', 'food_log', 'user_settings', 'trip_spots'] loop
+      if not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;

@@ -11,6 +11,7 @@ import {
 } from './common.js';
 import { openWatchForm } from './form.js';
 import { openWatchDetail } from './detail.js';
+import { createGuide } from './guide.js';
 
 export { KINDS, SOURCES, sourcesOf };
 
@@ -28,11 +29,30 @@ export default {
     const summary = h('div', { class: 'summary' });
     const listEl = h('div', { class: 'stack' });
     const archiveEl = h('div');
+    // Zwei Bereiche: Preiswächter und Reiseziel-Guide („Entdecken“)
+    let pane = 'watch';
+    let guide = null;
+    const newBtn = h('button', { class: 'btn small', type: 'button', onclick: () => openForm(null) }, icon('plus'), 'Neu');
+    const paneTabs = h('div', { class: 'subtabs', role: 'tablist', 'aria-label': 'Reisen' });
+    const watchPane = h('div', {}, pushBox, summary, listEl, archiveEl);
+    const guidePane = h('div', { hidden: true });
     root.append(
-      h('header', { class: 'mod-head' },
-        h('h1', { class: 'grow', text: 'Preiswächter' }),
-        h('button', { class: 'btn small', type: 'button', onclick: () => openForm(null) }, icon('plus'), 'Neu')),
-      pushBox, summary, listEl, archiveEl);
+      h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Reisen' }), newBtn),
+      paneTabs, watchPane, guidePane);
+    function setPane(p, place) {
+      pane = p;
+      paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['guide', 'Entdecken']].map(([id, label]) => h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(id === pane), text: label, onclick: () => setPane(id),
+      })));
+      watchPane.hidden = pane !== 'watch';
+      guidePane.hidden = pane !== 'guide';
+      newBtn.hidden = pane !== 'watch';
+      if (pane === 'guide') {
+        if (!guide) guide = createGuide(guidePane, { ctx, watches });
+        guide.show(place);
+      }
+    }
+    setPane('watch');
 
     const openForm = (existing, template = null) => openWatchForm({
       watches, existing, template, onSaved: (id) => { highlight = id; render(); },
@@ -150,6 +170,7 @@ export default {
       watches, loadPoints, toggleActive,
       edit: (x) => openForm(watches.get(x.id) || x),
       copy: (x) => openForm(null, x),
+      explore: (place) => setPane('guide', place),
     });
 
     // ---------- Karten ----------
@@ -286,12 +307,15 @@ export default {
       show(params) {
         visible = true;
         highlight = params?.get?.('watch') || null;
+        if (params?.get?.('entdecken') != null) setPane('guide', params.get('entdecken') || undefined);
+        else if (highlight) setPane('watch');
         render();
         renderPush();
       },
       hide() { visible = false; },
       destroy() {
         watches.stop();
+        guide?.destroy();
         clearInterval(timer);
         document.removeEventListener('visibilitychange', onVisible);
       },

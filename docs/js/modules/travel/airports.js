@@ -39,6 +39,10 @@ export const AIRPORTS = [
 
 export const AIRPORT_NAME = Object.fromEntries(AIRPORTS);
 
+// Eure Heimatflughäfen: bei neuen Flug- und „Überall hin“-Wächtern vorausgewählt.
+// Google Flights sucht alle auf einmal (1 Suche), Skyscanner wechselt reihum.
+export const HOME_AIRPORTS = ['MUC', 'STR', 'FMM', 'FDH'];
+
 // "FRA, hhn" → "FRA,HHN"
 export function cleanCodes(value) {
   return String(value || '')
@@ -54,6 +58,9 @@ export function codesValid(value) {
   return codes.length > 0 && codes.length <= 7 && codes.every((c) => /^[A-Z]{3}$/.test(c));
 }
 
+// Bis zu zwei Flughäfen mit Namen („München / Stuttgart“), mehr als kurze Codes („MUC/STR/FMM/FDH“)
 export function placeLabel(codes) {
-  return cleanCodes(codes).split(',').filter(Boolean).map((c) => AIRPORT_NAME[c] || c).join(' / ');
+  const list = cleanCodes(codes).split(',').filter(Boolean);
+  if (list.length > 2) return list.join('/');
+  return list.map((c) => AIRPORT_NAME[c] || c).join(' / ');
 }

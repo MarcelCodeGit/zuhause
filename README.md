@@ -10,7 +10,11 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
   - **Einkaufsmodus:** Bildschirm bleibt an, Fortschritt, und die App **lernt euren Weg durch den Laden**
   - Wer hat was eingetragen (Initiale), **Neues** vom anderen Handy ist markiert, „… kauft gerade ein“-Hinweis
   - **Oft gekauft** zum schnellen Nachlegen, **Liste teilen** als Text
-- **✈️ Reise-Preiswächter:** beobachtet Flüge, Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
+  - **Vorlagen** (Grillabend, Raclette, euer Wocheneinkauf …) und **Gekauftes in den Vorrat**
+- **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt.
+- **🥗 Ernährung:** privates Tagebuch (nur du siehst deins) mit Zielen für Kalorien, Eiweiß, Kohlenhydrate und Fett. Nährwerte aus dem **Bundeslebensmittelschlüssel** (7.140 Lebensmittel) und **Open Food Facts** (Markenprodukte, Barcode). Rezepte werden automatisch bewertet: kcal, Eiweiß, Kohlenhydrate, Fett pro Portion, „proteinreich“, „leicht“.
+- **🧭 Reiseziel-Guide:** die bekanntesten Sehenswürdigkeiten, Orte, Wanderwege und Buchten rund um euer Ziel (z. B. Madeira oder Barcelona), merken, **auf Tage verteilen** und als Route in Google Maps öffnen.
+- **✈️ Reise-Preiswächter:** Schwerpunkt Flüge mit **flexiblen Daten** (günstigster Termin in einem Zeitraum), **Handgepäck-Trolley für jeden**, Googles Preisverlauf. Beobachtet außerdem Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
   - **„Überall hin“:** günstige Ziele ab eurem Flughafen, z. B. „ein Wochenende im Mai, Strand, max. 3 Std. Flug“
   - **Googles Einschätzung** („Preis gerade niedrig – üblich 210–320 €“) und auf Wunsch ein Alarm bei **neuem Tiefstpreis**
   - **Filter:** Abflugzeiten und Flugdauer, Pool, Klimaanlage, kostenlose Stornierung
@@ -141,7 +145,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 **Einkaufsliste**
 
-- **Oben eintippen:** Beim Tippen erscheinen passende Artikel mit Bild. „2 l Milch“ oder „Milch, laktosefrei“ trägt Menge bzw. Notiz gleich mit ein.
+- **Oben eintippen:** Beim Tippen erscheinen passende Artikel mit Bild – der Katalog kennt rund 1.200 Artikel samt Tippfehlern, regionalen Namen (Semmel, Topfen, Paradeiser …) und Marken (Nutella, Tempo, Zewa …). „2 l Milch“ oder „Milch, laktosefrei“ trägt Menge bzw. Notiz gleich mit ein. Unbekanntes sortiert die App nach der Wortendung ein („Erdbeerjoghurt“ → Kühlregal, „Pizza Salami“ → Tiefkühl).
 - **Kachel antippen** = gekauft. Die Kachel wandert nach unten zu „Zuletzt gekauft“, und ein Tipp dort setzt sie wieder auf die Liste. Mit **„Oft“** statt „Zuletzt“ stehen die Dauerbrenner vorne.
 - **Lange drücken** (am PC Rechtsklick) öffnet das Bearbeiten-Fenster: Name, Menge, Abteilung, Bild, in eine andere Liste verschieben oder entfernen. Geänderte Bilder und Abteilungen merkt sich die App für das nächste Mal.
 - **Mehrere auf einmal:** Eine Zutatenliste (z. B. aus einem Rezept oder einem Chat) einfach ins Suchfeld einfügen, oder über **⋮ → Mehrere auf einmal**. Die App zeigt eine Vorschau mit Bildern und Mengen. Was schon auf der Liste steht und Grundzutaten wie Salz und Pfeffer sind abgewählt.
@@ -152,14 +156,35 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - **Listenname oben antippen:** Listen wechseln, neu anlegen oder umbenennen.
 - **Offline:** einfach weiter abhaken. Oben steht dann „x warten“, und alles wird übertragen, sobald wieder Netz da ist.
 
+**Küche**
+
+- **Rezepte:** „Link importieren“ und die Adresse einer Rezeptseite einfügen – Titel, Bild, Portionen, Zutaten und Schritte werden übernommen, ihr prüft kurz und speichert. Auf **Android** geht es noch schneller: im Browser **Teilen → Zuhause** (die App muss installiert sein). Auf dem **iPhone** erlaubt Apple Web-Apps keinen Eintrag im Teilen-Menü: Link kopieren, in der Küche „Link importieren“ → „Einfügen“.
+- Im Rezept die **Portionen** mit − / + ändern, alle Mengen rechnen mit. **Einkaufen** öffnet die Einkaufsliste mit Vorschau: was im Vorrat ist oder schon auf der Liste steht, ist abgewählt. **In den Plan** trägt das Rezept an einem Tag ein, **Heute gegessen** schreibt es ins Ernährungstagebuch.
+- **Plan:** die Woche mit Mittag und Abend. Freie Einträge wie „Essen gehen“ gehen auch. **Woche einkaufen** fasst die Zutaten aller kommenden Gerichte zusammen (gleiche Zutaten werden addiert).
+- **Vorrat:** was zu Hause ist, auf Wunsch mit „haltbar bis“. Was bald abläuft, steht oben und als Zahl am Küchen-Symbol. „Alle“ = aufgebraucht, mit „Auf die Liste“ zum Nachkaufen. Nach dem Einkauf: Einkaufsliste → ⋮ → **Gekauftes in den Vorrat**.
+- **Vorlagen** gibt es in der Einkaufsliste unter ⋮: Vorschläge wie Grillabend, Raclette, Pasta-Abend, eigene Vorlagen anlegen oder **die aktuelle Liste als Vorlage merken**.
+
+**Ernährung** (in der Küche)
+
+- Nur du siehst dein Tagebuch – deine Freundin hat ihr eigenes. Oben stehen vier Ringe für Kalorien, Eiweiß, Kohlenhydrate und Fett. **Ziele** legt ihr selbst fest (Standard 2.000 kcal / 100 g Eiweiß / 230 g KH / 70 g Fett; mit Körpergewicht schlägt die App 1,8 g Eiweiß pro kg vor).
+- **Essen eintragen:** Lebensmittel aus dem Bundeslebensmittelschlüssel (Menge in Gramm), ein Rezept (Portionen), ein Markenprodukt aus Open Food Facts (Name oder Barcode; scannen mit der Kamera auf Android/Chrome) oder frei mit eigenen Werten. Gerichte aus dem Wochenplan stehen als „Gegessen“-Knopf bereit.
+- Rezepte bekommen automatisch Nährwerte pro Portion und Merkmale wie **proteinreich**, **leicht** und **ballaststoffreich** – in der Rezeptliste lässt sich danach filtern. Die Werte sind Schätzungen aus den Zutaten; „Zuordnung ansehen“ zeigt, wie gerechnet wurde.
+- Die 7.140 Lebensmittel stehen bewusst **nicht** in den Vorschlägen der Einkaufsliste (dort bleiben die 1.200 Einkaufsartikel übersichtlich) – sie sind für die Nährwerte da.
+
+**Entdecken** (Reisen → Entdecken)
+
+- Reiseziel suchen oder eines eurer Flugziele antippen. Die App zeigt die bekanntesten **Highlights**, **Orte**, **Natur & Wandern** (inkl. Wanderwegen aus OpenStreetMap), **Strände & Buchten** und **Museen** – sortiert danach, in wie vielen Wikipedia-Sprachen es einen Artikel gibt. Antippen zeigt Beschreibung, Bild und Links.
+- Mit **＋** merken. Unter **Unser Plan** verteilt „Auf Tage verteilen“ alles so, dass nahe Orte am selben Tag liegen; die Reihenfolge lässt sich mit den Pfeilen ändern. **Route in Google Maps** öffnet die Tagesroute (bei vielen Stopps in Teilen, weil Google Maps auf dem Handy nur wenige Zwischenstopps annimmt).
+- In der Detailansicht eines Flugs gibt es dafür den Knopf „… entdecken“.
+
 **Preiswächter**
 
 - Mit **Neu** wählt ihr Flug, „Überall hin“, Hotel, Ferienwohnung oder Villa und tragt Ziel, Daten, Personen und **Höchstpreis** ein.
-  - **Flug:** Flughafen-Codes, auch mehrere wie „FRA, HHN“. Der Preis gilt für alle Reisenden zusammen, inklusive Rückflug. Unter **Mehr Filter** stellt ihr ein, wann Hin- und Rückflug frühestens bzw. spätestens starten und wie lange ein Flug höchstens dauern darf.
-  - **Überall hin:** nur der Abflughafen, ein Monat (oder „die nächsten 6 Monate“), Wochenende / 1 Woche / 2 Wochen und auf Wunsch eine Reise-Art wie Strand oder Ski. Google sucht die günstigsten Ziele und Termine selbst aus. Ihr bekommt eine Nachricht, sobald ein Ziel unter eure Schwelle fällt (Preis hin & zurück, alle Reisenden). Kostet 1 Suche pro Prüfung.
+  - **Flug:** Eure Heimatflughäfen München, Stuttgart, Memmingen und Friedrichshafen sind vorausgewählt – antippen schaltet einen ab oder wieder an, weitere Codes (z. B. „ZRH“) schreibt ihr ins Feld darunter. Alle zusammen zählen als eine Suche. Der Preis gilt für alle Reisenden zusammen, inklusive Rückflug. Unter **Mehr Filter** stellt ihr ein, wann Hin- und Rückflug frühestens bzw. spätestens starten und wie lange ein Flug höchstens dauern darf.
+  - **Überall hin:** eure Heimatflughäfen (vorausgewählt, alle in einer Suche), ein Monat (oder „die nächsten 6 Monate“), Wochenende / 1 Woche / 2 Wochen und auf Wunsch eine Reise-Art wie Strand oder Ski. Google sucht die günstigsten Ziele und Termine selbst aus. Ihr bekommt eine Nachricht, sobald ein Ziel unter eure Schwelle fällt (Preis hin & zurück, alle Reisenden). Kostet 1 Suche pro Prüfung.
   - **Unterkünfte:** Ort oder Region („Mallorca“, „Toskana“). Der Preis gilt für den ganzen Aufenthalt. Unter **Mehr Filter**: Pool, Klimaanlage, kostenlos stornierbar. (Kostenlose Stornierung filtert Google Hotels nur bei Hotels, Airbnb bei allen Unterkünften.)
 - Unter **„Wo suchen?“** wählt ihr die Quellen aus:
-  - **Flüge:** Google Flights und Skyscanner. Skyscanner nutzt nur den ersten Flughafen-Code je Richtung.
+  - **Flüge:** Google Flights und Skyscanner. Google sucht alle gewählten Flughäfen auf einmal, Skyscanner nimmt pro Suche einen davon und wechselt reihum.
   - **Unterkünfte:** Google Hotels und Airbnb. Google Hotels vergleicht dabei auch **Booking.com**, Expedia, Hotels.com und die Seiten der Hotels selbst und nennt das günstigste Portal, z. B. „über Booking.com“.
   - **Deutsche Preise:** Alle Quellen suchen so, wie es jemand in Deutschland tun würde: Google mit Region Deutschland, Skyscanner mit deutschem Markt, Airbnb über airbnb.de. Booking.com wird bewusst nicht direkt abgefragt. Booking richtet die Preise nach dem Land, aus dem gesucht wird, und das lässt sich über SerpApi nicht festlegen. Über Google kommen dagegen die deutschen Booking-Preise.
   - **Kosten:** Jede Quelle kostet pro Suche eine eurer Gratis-Suchen, das Formular rechnet es vor.
@@ -187,7 +212,9 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 - Dass der **Bildschirm im Einkaufsmodus an bleibt**, klappt überall, wo der Browser es erlaubt (Android, Windows, aktuelle iPhones). Wo nicht, geht der Bildschirm wie gewohnt aus – sonst funktioniert alles gleich.
 
-**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist.
+**Nährwert-Quelle:** Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0. Karlsruhe. Markenprodukte: Open Food Facts (ODbL). Reiseziele: Wikidata (CC0), Wikipedia, OpenStreetMap-Mitwirkende. Die Werte sind Richtwerte und ersetzen keine Ernährungsberatung.
+
+**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist. Das **Ernährungstagebuch** und die Ziele sind per Row Level Security nur für die jeweilige Person lesbar. Beim **Link-Import** ruft eure Supabase-Funktion die Rezeptseite ab; bei **Open Food Facts** und im **Guide** geht nur der Suchbegriff bzw. der Ort an die jeweiligen Dienste.
 
 ---
 
@@ -199,7 +226,13 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
 
-Version 1.3 braucht Schritt 2 (neue Felder für Einkaufsmodus, „Oft gekauft“, Wochenrückblick und „Überall hin“).
+**Version 1.5** (Küche, Ernährung, Guide) braucht Schritt 1, 2 und 3 **und einmalig die Rezept-Funktion** für den Link-Import:
+
+4. Supabase → links **Edge Functions** → **Deploy a new function** → **Via Editor**. Als Namen genau `recipe-import` eintragen, den Beispielcode im Editor komplett löschen und den Inhalt von `supabase/functions/recipe-import/index.ts` einfügen → **Deploy function**. Die Einstellung „Verify JWT“ eingeschaltet lassen. Kostenlos (500.000 Aufrufe im Monat). Ohne diesen Schritt geht alles andere trotzdem, nur der Link-Import meldet „noch nicht eingerichtet“ – Rezepte lassen sich dann von Hand eintragen.
+
+Version 1.3 braucht Schritt 2 (neue Felder für Einkaufsmodus, „Oft gekauft“, Wochenrückblick und „Überall hin“). Version 1.3.1 (großer Artikel-Katalog, Heimatflughäfen) braucht nur Schritt 1 und 3.
+
+**Heimatflughäfen ändern:** in `docs/js/modules/travel/airports.js` die Zeile `HOME_AIRPORTS = ['MUC', 'STR', 'FMM', 'FDH']` anpassen.
 
 ---
 

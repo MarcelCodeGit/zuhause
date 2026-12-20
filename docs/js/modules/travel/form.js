@@ -1,9 +1,10 @@
 // Formular: Preiswächter anlegen oder bearbeiten
 import { h, icon, toast, openSheet, todayISO, nightsBetween } from '../../ui.js';
-import { AIRPORTS, cleanCodes, codesValid, placeLabel } from './airports.js';
+import { AIRPORTS, AIRPORT_NAME, HOME_AIRPORTS, cleanCodes, codesValid, placeLabel } from './airports.js';
 import {
   KINDS, SOURCES, DEFAULT_SOURCES, INTERVALS, FREE_SEARCHES, WORKER_EVERY_H, STOPS, RATINGS, DURATIONS, INTERESTS,
   MAX_HOURS, FROM_HOURS, TO_HOURS, sourcesOf, checksPerMonth, searchesPerMonth, monthChoices, lastDayOfMonth, monthText, clampInt,
+  NEW_KINDS, NIGHTS, BAGS, isStay,
 } from './common.js';
 
 // existing: Wächter zum Bearbeiten · template: Wächter als Vorlage für einen neuen (ohne Daten)
@@ -11,7 +12,10 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   const base = existing || template;
   let kind = base?.kind || 'flight';
   const p = { ...(base?.params || {}) };
-  if (template) { delete p.outbound; delete p.return; delete p.checkin; delete p.checkout; delete p.ym; delete p.until; }
+  if (template) { delete p.outbound; delete p.return; delete p.checkin; delete p.checkout; delete p.ym; delete p.until; delete p.flex; }
+  // Neue Wächter: Flug oder „Überall hin“. Unterkünfte nur noch beim Bearbeiten alter Wächter.
+  if (!base && isStay(kind)) kind = 'flight';
+  const kindChoices = Object.keys(KINDS).filter((k) => NEW_KINDS.includes(k) || (base && k === base.kind));
   const dl = document.getElementById('dl-airports') || document.body.appendChild(
     h('datalist', { id: 'dl-airports' }, AIRPORTS.map(([code, name]) => h('option', { value: code, label: `${code} – ${name}` }))));
   void dl;
@@ -33,13 +37,41 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     draw();
     return { el: wrap, get value() { return current; } };
   };
+  // Heimatflughäfen als Schnellwahl: tippen = dazu/weg, weitere Codes stehen im Feld darunter
+  const homeChips = (input) => {
+    const wrap = h('div', { class: 'segmented compact home-airports', role: 'group', 'aria-label': 'Eure Flughäfen' });
+    const codes = () => cleanCodes(input.value).split(',').filter(Boolean);
+    const draw = () => {
+      const now = codes();
+      wrap.replaceChildren(...HOME_AIRPORTS.map((code) => h('button', {
+        type: 'button', 'aria-pressed': String(now.includes(code)), title: code,
+        onclick: () => {
+          const list = codes();
+          input.value = (list.includes(code) ? list.filter((c) => c !== code) : [...list, code]).join(', ');
+          input.dispatchEvent(new Event('input'));
+        },
+      }, now.includes(code) ? icon('check') : null, AIRPORT_NAME[code] || code)));
+    };
+    input.addEventListener('input', draw);
+    draw();
+    return wrap;
+  };
+  const homeDefault = HOME_AIRPORTS.join(', ');
 
   // ----- Flug -----
-  const from = h('input', { class: 'input', list: 'dl-airports', value: p.from || 'FRA', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. FRA oder FRA, HHN' });
+  const from = h('input', { class: 'input', list: 'dl-airports', 'aria-label': 'Von: Flughafen-Codes', value: p.from || homeDefault, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. MUC, STR oder ZRH' });
   const to = h('input', { class: 'input', list: 'dl-airports', value: p.to || '', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. PMI' });
   const outbound = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.outbound || '' });
   const ret = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.return || '' });
   const stops = segmented(STOPS, p.stops ?? 0);
+  // Feste oder flexible Daten
+  const nextMonth = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; })();
+  const plusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const dateMode = segmented([['fixed', 'Feste Daten'], ['flex', 'Flexibel']], p.flex ? 'flex' : 'fixed', () => { syncDateMode(); updateBudget(); drawSources(); });
+  const flexStart = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.flex?.start || nextMonth });
+  const flexEnd = h('input', { class: 'input', type: 'date', min: todayISO(2), value: p.flex?.end || plusDays(p.flex?.start || nextMonth, 30) });
+  const flexNights = select(NIGHTS, p.flex?.nights ?? 7);
+  const bags = segmented(BAGS, p.bags > 0 ? 1 : 0, () => { drawSources(); updateBudget(); });
   const outFrom = select(FROM_HOURS, p.out_from ?? 0);
   const outTo = select(TO_HOURS, p.out_to ?? 24);
   const backFrom = select(FROM_HOURS, p.back_from ?? 0);
@@ -61,7 +93,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   const interestSeg = segmented(INTERESTS, p.interest || 'popular');
   const exploreStops = segmented(STOPS, p.stops ?? 0);
   const exploreHours = select(MAX_HOURS, p.max_hours ?? 0);
-  const exploreFrom = h('input', { class: 'input', list: 'dl-airports', value: p.from || 'FRA', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. FRA oder FRA, HHN' });
+  const exploreFrom = h('input', { class: 'input', list: 'dl-airports', 'aria-label': 'Flughafen-Codes', value: p.from || homeDefault, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. MUC, STR oder ZRH' });
 
   // ----- Unterkunft -----
   const destination = h('input', { class: 'input', value: p.destination || '', maxlength: '80', placeholder: 'z. B. Mallorca, Cala d’Or, Toskana' });
@@ -98,7 +130,9 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     if (!touched[g]) { set.clear(); DEFAULT_SOURCES[kind].forEach((id) => set.add(id)); }
     for (const id of [...set]) if (!SOURCES[id].kinds.includes(kind)) set.delete(id);
     if (!set.size) DEFAULT_SOURCES[kind].forEach((id) => set.add(id));
-    sourceChips.replaceChildren(...Object.entries(SOURCES).filter(([, src]) => src.kinds.includes(kind)).map(([id, src]) => h('button', {
+    const flexMode = kind === 'flight' && dateMode.value === 'flex';
+    sourceChips.hidden = flexMode;
+    sourceChips.replaceChildren(...Object.entries(SOURCES).filter(([, src]) => src.kinds.includes(kind) && !src.auto).map(([id, src]) => h('button', {
       type: 'button', 'aria-pressed': String(set.has(id)),
       onclick: () => {
         if (set.has(id) && set.size === 1) { toast('Mindestens eine Quelle muss bleiben.'); return; }
@@ -109,23 +143,41 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       },
     }, set.has(id) ? icon('check') : null, src.label)));
     sourceHint.textContent = [
-      'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
-      kind === 'flight' && set.has('skyscanner') ? 'Skyscanner nutzt nur den ersten Flughafen-Code je Richtung.' : '',
+      flexMode ? 'Flexible Daten sucht Google Flights: erst der Preiskalender, dann der günstigste Termin genau – 2 Suchen pro Prüfung.' : 'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
+      kind === 'flight' && !flexMode && set.has('skyscanner') && bags.value ? 'Mit Trolley sucht nur Google Flights – Skyscanner kennt die Gepäckgebühren nicht.' : '',
+      kind === 'flight' && !flexMode && set.has('skyscanner') && !bags.value ? 'Bei mehreren Flughäfen nimmt Skyscanner pro Suche einen davon und wechselt reihum – Google Flights sucht alle auf einmal.' : '',
       kind === 'explore' ? 'Google sucht dafür selbst die günstigsten Termine im gewählten Zeitraum.' : '',
       groupOf(kind) === 'stay' && set.has('google_hotels') ? 'Google Hotels vergleicht dabei auch Booking.com, Expedia & Co. und nennt das günstigste Portal.' : '',
     ].filter(Boolean).join(' ');
   };
   const error = h('div', { class: 'form-error', role: 'alert' });
 
+  const fixedDates = h('div', { class: 'row' }, field('Hinflug', outbound), field('Rückflug', ret, 'leer = nur Hinflug'));
+  const flexDates = h('div', {},
+    h('div', { class: 'row' }, field('Abflug frühestens', flexStart), field('Abflug spätestens', flexEnd)),
+    field('Wie lange?', flexNights, 'Google sucht jeden Abflugtag im Zeitraum ab und prüft den günstigsten Termin genau nach. Kostet 2 Suchen pro Prüfung.'));
+  const syncDateMode = () => {
+    const flex = dateMode.value === 'flex';
+    fixedDates.hidden = flex;
+    flexDates.hidden = !flex;
+    backRow.hidden = flex ? Number(flexNights.value) === 0 : !ret.value;
+  };
+  flexNights.addEventListener('change', syncDateMode);
+  flexStart.addEventListener('change', () => { if (flexEnd.value <= flexStart.value) flexEnd.value = plusDays(flexStart.value, 30); flexEnd.min = flexStart.value; });
   const flightBox = h('div', {},
-    h('div', { class: 'row' }, field('Von', from), field('Nach', to)),
-    h('p', { class: 'hint', style: { margin: '-8px 0 14px' }, text: 'Flughafen-Codes, mehrere mit Komma (z. B. „FRA, HHN“).' }),
-    h('div', { class: 'row' }, field('Hinflug', outbound), field('Rückflug', ret, 'leer = nur Hinflug')),
+    h('div', { class: 'field' }, h('span', { text: 'Von' }), homeChips(from), from,
+      h('span', { class: 'hint', text: 'Weitere Flughäfen als Code mit Komma dazuschreiben, z. B. „ZRH“. Alle zusammen zählen als eine Suche.' })),
+    field('Nach', to, 'Flughafen-Code, z. B. PMI – mehrere mit Komma.'),
+    h('div', { class: 'field' }, h('span', { text: 'Reisedaten' }), dateMode.el),
+    fixedDates, flexDates,
     h('div', { class: 'field' }, h('span', { text: 'Umstiege' }), stops.el),
+    h('div', { class: 'field' }, h('span', { text: 'Gepäck pro Person' }), bags.el,
+      h('span', { class: 'hint', text: 'Trolley = großes Handgepäck (meist 8–10 kg). Google rechnet die Gepäckgebühren der Airlines in den Preis ein. Koffer zum Aufgeben kann die App nicht mitprüfen.' })),
     flightMore);
   const exploreBox = h('div', {},
     h('p', { class: 'hint', style: { margin: '0 0 14px' }, text: 'Kein festes Ziel? Die App sucht die günstigsten Reiseziele ab eurem Flughafen und meldet sich, wenn eins unter eure Schwelle fällt.' }),
-    field('Ab Flughafen', exploreFrom, 'Mehrere mit Komma, z. B. „FRA, HHN“.'),
+    h('div', { class: 'field' }, h('span', { text: 'Ab Flughafen' }), homeChips(exploreFrom), exploreFrom,
+      h('span', { class: 'hint', text: 'Weitere als Code mit Komma dazuschreiben, z. B. „ZRH, SZG“.' })),
     field('Wann?', month),
     h('div', { class: 'field' }, h('span', { text: 'Wie lange?' }), durationSeg.el),
     h('div', { class: 'field' }, h('span', { text: 'Was für eine Reise?' }), interestSeg.el),
@@ -144,7 +196,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   const thresholdLabel = h('span');
   const kindGrid = h('div', { class: 'kind-grid', role: 'group', 'aria-label': 'Was soll beobachtet werden?' });
   const drawKinds = () => {
-    kindGrid.replaceChildren(...Object.entries(KINDS).map(([k, v]) => h('button', {
+    kindGrid.replaceChildren(...Object.entries(KINDS).filter(([k]) => kindChoices.includes(k)).map(([k, v]) => h('button', {
       type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; drawKinds(); },
     }, h('span', { class: 'emoji', text: v.emoji }), v.label)));
     flightBox.hidden = kind !== 'flight';
@@ -168,12 +220,14 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     return `${KINDS[kind].label} ${destination.value.trim() || ''}`.trim();
   };
   const updateBudget = () => {
-    const mine = checksPerMonth(Number(interval.value)) * chosen[groupOf(kind)].size;
+    const perCheck = kind === 'flight' && dateMode.value === 'flex' ? 2
+      : [...chosen[groupOf(kind)]].filter((id) => !(id === 'skyscanner' && kind === 'flight' && bags.value)).length || 1;
+    const mine = checksPerMonth(Number(interval.value)) * perCheck;
     const others = watches.all().filter((w) => w.active && w.id !== existing?.id).reduce((s, w) => s + searchesPerMonth(w), 0);
     budget.textContent = `Braucht ca. ${mine} Suchen im Monat – zusammen mit den anderen ${mine + others} von ${FREE_SEARCHES} gratis.`;
     budget.style.color = mine + others > FREE_SEARCHES - 10 ? 'var(--danger)' : '';
   };
-  const syncBackRow = () => { backRow.hidden = !ret.value; };
+  const syncBackRow = () => syncDateMode();
   for (const el of [from, to, destination, exploreFrom]) el.addEventListener('input', () => { title.placeholder = autoTitle(); });
   month.addEventListener('change', () => { title.placeholder = autoTitle(); });
   interval.addEventListener('change', updateBudget);
@@ -214,20 +268,31 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     const people = { adults: clampInt(adults.value, 1, 9, 2), children: clampInt(children.value, 0, 8, 0) };
     let params;
     if (kind === 'flight') {
-      if (!codesValid(from.value) || !codesValid(to.value)) return fail('Bitte gültige Flughafen-Codes angeben (3 Buchstaben, z. B. FRA).');
-      if (!outbound.value || outbound.value <= today) return fail('Bitte ein Hinflug-Datum in der Zukunft wählen.');
-      if (ret.value && ret.value < outbound.value) return fail('Der Rückflug liegt vor dem Hinflug.');
+      if (!codesValid(from.value) || !codesValid(to.value)) return fail('Bitte gültige Flughafen-Codes angeben (3 Buchstaben, z. B. MUC).');
+      const flex = dateMode.value === 'flex';
+      if (flex) {
+        if (!flexStart.value || flexStart.value <= today) return fail('Bitte ein frühestes Abflugdatum in der Zukunft wählen.');
+        if (!flexEnd.value || flexEnd.value < flexStart.value) return fail('„Abflug spätestens“ muss nach „Abflug frühestens“ liegen.');
+        if (nightsBetween(flexStart.value, flexEnd.value) > 61) return fail('Bitte höchstens 2 Monate auf einmal – für mehr einfach einen zweiten Wächter anlegen.');
+      } else {
+        if (!outbound.value || outbound.value <= today) return fail('Bitte ein Hinflug-Datum in der Zukunft wählen.');
+        if (ret.value && ret.value < outbound.value) return fail('Der Rückflug liegt vor dem Hinflug.');
+      }
       const hours = { out_from: Number(outFrom.value), out_to: Number(outTo.value), back_from: Number(backFrom.value), back_to: Number(backTo.value) };
       if (hours.out_from >= hours.out_to) return fail('Hinflug: Die frühste Abflugzeit muss vor der spätesten liegen.');
-      if (ret.value && hours.back_from >= hours.back_to) return fail('Rückflug: Die frühste Abflugzeit muss vor der spätesten liegen.');
-      params = { from: cleanCodes(from.value), to: cleanCodes(to.value), outbound: outbound.value, return: ret.value || null, stops: stops.value, ...people };
+      const roundTrip = flex ? Number(flexNights.value) > 0 : Boolean(ret.value);
+      if (roundTrip && hours.back_from >= hours.back_to) return fail('Rückflug: Die frühste Abflugzeit muss vor der spätesten liegen.');
+      params = flex
+        ? { from: cleanCodes(from.value), to: cleanCodes(to.value), flex: { start: flexStart.value, end: flexEnd.value, nights: Number(flexNights.value) }, stops: stops.value, ...people }
+        : { from: cleanCodes(from.value), to: cleanCodes(to.value), outbound: outbound.value, return: ret.value || null, stops: stops.value, ...people };
+      if (bags.value) params.bags = people.adults + people.children;
       if (hours.out_from > 0) params.out_from = hours.out_from;
       if (hours.out_to < 24) params.out_to = hours.out_to;
-      if (ret.value && hours.back_from > 0) params.back_from = hours.back_from;
-      if (ret.value && hours.back_to < 24) params.back_to = hours.back_to;
+      if (roundTrip && hours.back_from > 0) params.back_from = hours.back_from;
+      if (roundTrip && hours.back_to < 24) params.back_to = hours.back_to;
       if (Number(maxHours.value) > 0) params.max_hours = Number(maxHours.value);
     } else if (kind === 'explore') {
-      if (!codesValid(exploreFrom.value)) return fail('Bitte einen gültigen Flughafen-Code angeben (3 Buchstaben, z. B. FRA).');
+      if (!codesValid(exploreFrom.value)) return fail('Bitte mindestens einen Flughafen wählen (Code mit 3 Buchstaben, z. B. MUC).');
       const ym = month.value || null;
       params = {
         from: cleanCodes(exploreFrom.value), ym, month: ym ? Number(ym.slice(5, 7)) : 0, until: ym ? lastDayOfMonth(ym) : null,

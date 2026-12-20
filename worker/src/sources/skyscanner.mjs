@@ -73,9 +73,20 @@ export function parseSkyscanner(json, watch) {
   };
 }
 
+// Skyscanner sucht pro Anfrage nur eine Strecke. Bei mehreren Flughäfen („MUC,STR,FMM,FDH“)
+// ist bei jeder Prüfung die nächste Kombination dran – das kostet keine zusätzlichen Suchen.
+export function pickRoute(watch, nowMs = Date.now()) {
+  const codes = (v) => [...new Set(String(v || '').toUpperCase().split(/[\s,;/]+/).filter((c) => /^[A-Z]{3}$/.test(c)))];
+  const from = codes(watch.params?.from);
+  const to = codes(watch.params?.to);
+  const pairs = from.flatMap((f) => to.filter((t) => t !== f).map((t) => [f, t]));
+  if (!pairs.length) return [firstCode(watch.params?.from), firstCode(watch.params?.to)];
+  const hours = Math.max(1, Number(watch.check_every_hours) || 24);
+  return pairs[Math.floor(nowMs / (hours * 3600e3)) % pairs.length];
+}
+
 export async function skyscanner(watch, ctx) {
-  const from = firstCode(watch.params?.from);
-  const to = firstCode(watch.params?.to);
+  const [from, to] = pickRoute(watch, ctx.now ? ctx.now() : Date.now());
   const fromId = await resolvePlace(from, ctx);
   const toId = await resolvePlace(to, ctx);
   const { json, empty } = await ctx.call(buildSkyscannerParams(watch, fromId, toId));

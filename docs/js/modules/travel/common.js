@@ -1,6 +1,6 @@
 // Gemeinsame Bausteine des Preiswächters (Karten, Formular, Detailansicht).
 import { h, icon, fmtPrice, fmtDate, todayISO, nightsBetween } from '../../ui.js';
-import { placeLabel } from './airports.js';
+import { placeLabel, AIRPORT_NAME } from './airports.js';
 
 export const KINDS = {
   flight: { label: 'Flug', emoji: '✈️' },
@@ -18,7 +18,12 @@ export const SOURCES = {
   google_hotels: { label: 'Google Hotels', kinds: ['hotel', 'rental', 'villa'] },
   airbnb: { label: 'Airbnb', kinds: ['hotel', 'rental', 'villa'] },
   google_explore: { label: 'Google Flights (Entdecken)', kinds: ['explore'] },
+  google_calendar: { label: 'Google Flights (flexibel)', kinds: ['flight'], auto: true }, // nur bei flexiblen Daten
 };
+// Neue Wächter: nur noch Flüge (Unterkünfte schwanken zu stark – dafür gibt es Links zu Booking & Airbnb)
+export const NEW_KINDS = ['flight', 'explore'];
+export const NIGHTS = [[0, 'nur Hinflug'], ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 21].map((n) => [n, `${n} Nächte`])];
+export const BAGS = [[0, 'Kleines Handgepäck'], [1, 'Trolley für jeden']];
 export const DEFAULT_SOURCES = {
   flight: ['google_flights', 'skyscanner'],
   explore: ['google_explore'],
@@ -43,12 +48,15 @@ export const safeLink = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ?
 
 // Welche Quellen nutzt ein Wächter? (alte Wächter ohne Auswahl: nur Google)
 export function sourcesOf(w) {
-  const fits = (id) => SOURCES[id]?.kinds.includes(w.kind);
+  if (w.kind === 'flight' && w.params?.flex) return ['google_calendar'];
+  const fits = (id) => SOURCES[id]?.kinds.includes(w.kind) && !SOURCES[id].auto && !(id === 'skyscanner' && w.params?.bags > 0);
   const list = Array.isArray(w.params?.sources) ? [...new Set(w.params.sources.filter(fits))] : [];
   return list.length ? list : [...(DEFAULT_SOURCES[w.kind] || ['google_hotels']).slice(0, 1)];
 }
 export const checksPerMonth = (hours) => Math.ceil(720 / Math.max(WORKER_EVERY_H, hours || 24));
-export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * sourcesOf(w).length;
+// Flexible Daten: Kalender + genaue Prüfung des besten Termins = 2 Suchen
+export const searchesPerCheck = (w) => (w.kind === 'flight' && w.params?.flex ? 2 : sourcesOf(w).length);
+export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * searchesPerCheck(w);
 
 // "Überall hin": wählbare Monate (Google schaut höchstens etwa 6 Monate voraus)
 export function monthChoices(now = new Date()) {
@@ -75,6 +83,7 @@ export function isPast(w) {
   const p = w.params || {};
   const today = todayISO(0);
   if (w.kind === 'explore') return Boolean(p.until) && p.until < today;
+  if (w.kind === 'flight' && p.flex) return Boolean(p.flex.end) && p.flex.end <= today;
   const start = w.kind === 'flight' ? p.outbound : p.checkin;
   return Boolean(start) && start <= today;
 }
@@ -91,9 +100,12 @@ export function subtitle(w) {
   const p = w.params || {};
   const people = [p.adults ? `${p.adults} Erw.` : null, p.children ? `${p.children} Kind${p.children > 1 ? 'er' : ''}` : null].filter(Boolean).join(', ');
   if (w.kind === 'flight') {
-    const dates = p.return ? `${fmtDate(p.outbound, { year: false })} – ${fmtDate(p.return)}` : `${fmtDate(p.outbound)} (nur Hinflug)`;
+    const dates = p.flex
+      ? `flexibel ${fmtDate(p.flex.start, { year: false })} – ${fmtDate(p.flex.end)}, ${p.flex.nights ? `${p.flex.nights} Nächte` : 'nur Hinflug'}`
+      : p.return ? `${fmtDate(p.outbound, { year: false })} – ${fmtDate(p.return)}` : `${fmtDate(p.outbound)} (nur Hinflug)`;
     const stops = { 1: 'nur direkt', 2: 'max. 1 Stopp' }[p.stops] || null;
-    return [`${placeLabel(p.from)} → ${placeLabel(p.to)}`, dates, people, stops, ...flightFilterTexts(p)].filter(Boolean).join(' · ');
+    const bags = p.bags > 0 ? 'Trolley für jeden' : null;
+    return [`${placeLabel(p.from)} → ${placeLabel(p.to)}`, dates, people, stops, bags, ...flightFilterTexts(p)].filter(Boolean).join(' · ');
   }
   if (w.kind === 'explore') {
     const duration = Object.fromEntries(DURATIONS)[p.duration] || '1 Woche';
@@ -119,7 +131,7 @@ function flightFilterTexts(p) {
   };
   return [
     win(p.out_from, p.out_to, 'Hinflug'),
-    p.return ? win(p.back_from, p.back_to, 'Rückflug') : null,
+    p.return || p.flex?.nights ? win(p.back_from, p.back_to, 'Rückflug') : null,
     p.max_hours ? `max. ${p.max_hours} Std. Flug` : null,
   ];
 }
@@ -177,4 +189,63 @@ export function clampInt(value, min, max, fallback) {
   const n = parseInt(value, 10);
   if (Number.isNaN(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+// ---------- Version 1.4: flexible Daten, Unterkunft-Links ----------
+// Reisedaten eines Flugs: feste Daten oder der günstigste Termin aus dem Kalender
+export function tripDates(w) {
+  const p = w.params || {};
+  if (p.flex) {
+    const b = w.last_result?.best_dates;
+    return b?.o ? { start: b.o, end: b.r || null } : null;
+  }
+  return p.outbound ? { start: p.outbound, end: p.return || null } : null;
+}
+
+// Ort für Unterkünfte/Entdecken aus dem Flughafen: „Heraklion (Kreta)“ → „Kreta“, „Teneriffa Süd“ → „Teneriffa“
+export function placeOfAirport(code) {
+  const name = AIRPORT_NAME[String(code || '').toUpperCase()] || '';
+  if (!name) return '';
+  const inner = name.match(/\(([^)]+)\)/);
+  if (inner) return inner[1];
+  return name.replace(/\s+(Süd|Nord|Heathrow|Gatwick|Stansted|JFK|Newark|Haneda)$/, '').replace(/\/.*$/, '').trim();
+}
+export const destinationOf = (w) => placeOfAirport(String(w.params?.to || '').split(',')[0]);
+
+export function flightsUrl(from, to, o, r) {
+  const q = `Flights from ${from} to ${to} on ${o}${r ? ` through ${r}` : ' one way'}`;
+  return `https://www.google.com/travel/flights?hl=de&gl=de&curr=EUR&q=${encodeURIComponent(q)}`;
+}
+
+// Unterkünfte für genau diese Reisetage (kostet keine Suche)
+export function stayLinks(w) {
+  const dates = tripDates(w);
+  const place = destinationOf(w);
+  if (!dates?.end || !place) return null;
+  const p = w.params || {};
+  const adults = p.adults || 2;
+  const children = p.children || 0;
+  const booking = `https://www.booking.com/searchresults.de.html?ss=${encodeURIComponent(place)}&checkin=${dates.start}&checkout=${dates.end}&group_adults=${adults}&group_children=${children}&no_rooms=1`;
+  const airbnb = `https://www.airbnb.de/s/${encodeURIComponent(place)}/homes?checkin=${dates.start}&checkout=${dates.end}&adults=${adults}${children ? `&children=${children}` : ''}`;
+  return h('div', { class: 'stay-links' },
+    h('div', { class: 'section-title', text: `Unterkunft in ${place}, ${dayRange(dates.start, dates.end)}` }),
+    h('div', { class: 'row-btns' },
+      h('a', { class: 'btn small secondary', href: booking, target: '_blank', rel: 'noopener noreferrer' }, '🏨 Booking.com', icon('external')),
+      h('a', { class: 'btn small secondary', href: airbnb, target: '_blank', rel: 'noopener noreferrer' }, '🏡 Airbnb', icon('external'))));
+}
+
+// Preise je Abflugtag (flexible Daten): günstigster Wert pro Tag über alle Strecken
+export function calendarDays(w) {
+  const cal = w.last_result?.calendar;
+  if (!cal || typeof cal !== 'object') return [];
+  const today = todayISO(0);
+  const byDay = new Map();
+  for (const [route, v] of Object.entries(cal)) {
+    for (const e of v?.prices || []) {
+      if (!e?.o || e.o <= today || typeof e.p !== 'number') continue;
+      const prev = byDay.get(e.o);
+      if (!prev || e.p < prev.p) byDay.set(e.o, { ...e, route });
+    }
+  }
+  return [...byDay.values()].sort((a, b) => (a.o < b.o ? -1 : 1));
 }

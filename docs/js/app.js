@@ -2,6 +2,17 @@
 import { h, icon, toast, openSheet, store, isStandalone } from './ui.js';
 import { createBackend, SCHEMA_VERSION } from './backend.js';
 import { MODULES } from './modules/index.js';
+import { SyncedCollection } from './sync.js';
+
+// Android „Teilen → Zuhause“: Link → Rezept importieren, Text → mehrere Artikel auf die Einkaufsliste
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('share_url') && !q.has('share_text') && !q.has('share_title')) return;
+  const text = [q.get('share_title'), q.get('share_text'), q.get('share_url')].filter(Boolean).join('\n');
+  const url = (q.get('share_url') || text.match(/https?:\/\/\S+/)?.[0] || '').trim();
+  try { sessionStorage.setItem('zuhause:share', JSON.stringify({ url, text })); } catch { /* egal */ }
+  history.replaceState(null, '', `${location.pathname}#/${url ? 'kueche' : 'einkauf'}?share=1`);
+})();
 import { initInstall, installApp, installState, onInstallChange } from './install.js';
 import { setAppBadge } from './push.js';
 
@@ -163,6 +174,8 @@ function renderShell() {
   const householdListeners = new Set();
   let active = null;
   let schemaOutdated = false;
+  // Gemeinsam genutzte Tabellen (z. B. Vorrat für Einkauf und Küche): eine Instanz pro Tabelle
+  const collections = new Map();
 
   const ctx = {
     backend,
@@ -185,6 +198,18 @@ function renderShell() {
     reportError(e) {
       toast(e?.network ? 'Offline – wird später übertragen.' : (e?.message || 'Da ist etwas schiefgelaufen.'));
     },
+    collection(table) {
+      let entry = collections.get(table);
+      if (!entry) {
+        const c = new SyncedCollection({ backend, table, householdId: state.household.id, onError: (e) => ctx.reportError(e) });
+        entry = { c, ready: c.start().catch(() => {}) };
+        collections.set(table, entry);
+      }
+      return entry.c;
+    },
+    collectionReady(table) { ctx.collection(table); return collections.get(table).ready; },
+    // Übergabe zwischen Bereichen, z. B. Zutaten aus der Küche → Einkaufsliste
+    handoff: new Map(),
   };
 
   for (const mod of MODULES) {
@@ -291,6 +316,8 @@ function renderShell() {
       window.removeEventListener('offline', onOnline);
       offInstall();
       for (const entry of mounted.values()) entry.instance?.destroy?.();
+      for (const { c } of collections.values()) c.stop();
+      collections.clear();
       setAppBadge(0);
     },
   };
@@ -364,3 +391,4 @@ function registerServiceWorker() {
 
 // Beim Öffnen aus dem Home-Bildschirm: zuletzt benutzten Tab merken
 if (isStandalone()) document.documentElement.classList.add('standalone');
+

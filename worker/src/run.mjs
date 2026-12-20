@@ -51,6 +51,7 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
   const month = monthKey(started);
   const budget = { used: rows(await db.from('api_usage').select('searches').eq('month', month))[0]?.searches ?? 0 };
   const ctx = {
+    now: () => now().getTime(),
     cache: dbCache(db, cfg),
     async call(params) {
       if (budget.used >= cfg.monthlyLimit) throw new BudgetError();
@@ -120,6 +121,9 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
         via: best?.via || null,
         insight: answered.find((r) => r.insight)?.insight || null, // Googles Preis-Einschätzung (Flüge)
         destinations: answered.find((r) => Array.isArray(r.destinations))?.destinations || null, // "Überall hin"
+        history: answered.find((r) => Array.isArray(r.history))?.history || null, // Googles Preisverlauf
+        calendar: answered.find((r) => r.calendar)?.calendar || null, // flexible Daten: Preise je Abflugtag
+        best_dates: answered.find((r) => r.best)?.best || null,
         sources: results.map((r) => ({
           source: r.source, price: r.price ?? null, title: r.title || null, detail: r.detail || null,
           link: r.link || null, via: r.via || null, error: r.error || null,

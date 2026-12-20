@@ -71,6 +71,7 @@ test('Skyscanner: günstigstes Angebot, "nur direkt" wird gefiltert', () => {
 
 test('Skyscanner: ganzer Ablauf – erster Flughafen-Code je Richtung', async () => {
   const ctx = fakeCtx({ skyscanner_autocomplete: fixture('skyscanner-autocomplete.json'), skyscanner_flights: fixture('skyscanner-flights.json') });
+  ctx.now = () => 0; // erste Kombination der Reihum-Auswahl
   const r = await skyscanner(flight({ stops: 1 }), ctx);
   assert.equal(r.price, 176.4);
   assert.deepEqual(ctx.calls.map((c) => c.q || c.engine), ['FRA', 'PMI', 'skyscanner_flights']);

@@ -127,6 +127,22 @@ export class SupabaseBackend {
     }
   }
 
+  // ----- Rezept von einer Webseite holen (Supabase Edge Function „recipe-import“) -----
+  async importRecipe(url) {
+    let res;
+    try {
+      res = await this.sb.functions.invoke('recipe-import', { body: { url } });
+    } catch (e) { throw toAppError(e); }
+    if (res.error) {
+      let msg = '';
+      try { msg = (await res.error.context?.json?.())?.error || ''; } catch { /* kein JSON */ }
+      const status = res.error.context?.status;
+      if (status === 404) throw new AppError('Die Rezept-Funktion ist noch nicht eingerichtet (siehe Anleitung, Schritt „Edge Function“).');
+      throw new AppError(msg || 'Das Rezept konnte nicht geladen werden.');
+    }
+    return res.data;
+  }
+
   // ----- Allgemeiner Tabellen-Zugriff -----
   async rpc(fn, args) {
     try { return check(await this.sb.rpc(fn, args)); } catch (e) { throw toAppError(e); }
@@ -173,8 +189,8 @@ export class SupabaseBackend {
 // =====================================================================
 //  Demo-Modus: alles im Browser-Speicher, zum Ausprobieren ohne Server
 // =====================================================================
-export const SCHEMA_VERSION = 13; // muss zu supabase/schema.sql (Funktion schema_version) passen
-const DEMO_KEY = 'zuhause-demo-db-v4';
+export const SCHEMA_VERSION = 15; // muss zu supabase/schema.sql (Funktion schema_version) passen
+const DEMO_KEY = 'zuhause-demo-db-v6';
 const DEMO_USER = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@zuhause.app' };
 
 export class DemoBackend {
@@ -253,6 +269,16 @@ export class DemoBackend {
     return h.invite_code;
   }
   async rpc() { throw new AppError('Im Demo-Modus nicht verfügbar.'); }
+  async importRecipe(url) {
+    // Demo: immer dasselbe Beispielrezept
+    await new Promise((r) => setTimeout(r, 300));
+    return {
+      title: 'Pasta mit Burrata und Kirschtomaten', source: url, servings: 2, minutes: 25,
+      image: null,
+      ingredients: ['250 g Spaghetti', '300 g Kirschtomaten', '1 Burrata', '2 Zehen Knoblauch', '3 EL Olivenöl', '1 Bund Basilikum', 'Salz und Pfeffer'],
+      steps: ['Spaghetti in Salzwasser kochen.', 'Tomaten halbieren und mit Knoblauch in Olivenöl schmoren.', 'Pasta untermischen, Burrata darauf zupfen, mit Basilikum servieren.'],
+    };
+  }
   async schemaVersion() { return SCHEMA_VERSION; }
 
   async select(table, { eq = {}, order, ascending = true, limit } = {}) {
@@ -333,6 +359,11 @@ function demoSeed() {
   const villaId = uuid();
   const hotelId = uuid();
   const exploreId = uuid();
+  const flexId = uuid();
+  // Googles Preisverlauf (letzte 60 Tage) und ein Preiskalender für den Flex-Wächter
+  const googleHistory = (base, days = 60) => Array.from({ length: 30 }, (_, i) => [now - (days - i * 2) * 86400e3, Math.round(base + 34 * Math.sin(i / 3.2) + (i % 4) * 6)]);
+  const ddmm = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const calendar = (offset, bump) => Array.from({ length: 31 }, (_, i) => ({ o: todayISO(60 + i), r: todayISO(67 + i), p: Math.round(392 + bump + 70 * Math.abs(Math.sin((i + offset) / 4)) + (i % 5) * 9) }));
   const pastId = uuid();
   const points = [];
   const series = (watchId, prices, everyDays = 1) => prices.forEach((p, i) => points.push({
@@ -390,13 +421,28 @@ function demoSeed() {
         last_price: 189, best_price: 189, last_notified_price: 189, last_error: null,
         last_result: {
           title: 'Condor · direkt', detail: 'FRA 07:00 → PMI 09:10 · 2 Std. 10 Min. · über Condor · Preis inkl. Rückflug',
-          link: 'https://www.skyscanner.de', source: 'skyscanner', insight: { level: 'low', low: 210, high: 320 },
+          link: 'https://www.skyscanner.de', source: 'skyscanner', insight: { level: 'low', low: 210, high: 320 }, history: googleHistory(236),
           sources: [
             { source: 'google_flights', price: 214, title: 'Condor · direkt', link: 'https://www.google.com/travel/flights' },
             { source: 'skyscanner', price: 189, title: 'Condor · direkt', link: 'https://www.skyscanner.de' },
           ],
         },
         created_at: iso(12 * 86400000), updated_at: iso(3 * 3600e3),
+      },
+      {
+        id: flexId, household_id: hid, kind: 'flight', title: 'MUC/STR/FMM/FDH → Madeira',
+        params: { from: 'MUC,STR,FMM,FDH', to: 'FNC', flex: { start: todayISO(60), end: todayISO(90), nights: 7 }, adults: 2, children: 0, stops: 0, bags: 2, sources: ['google_calendar'] },
+        threshold: 450, currency: 'EUR', check_every_hours: 24, active: true,
+        next_check_at: new Date(now + 7 * 3600e3).toISOString(), last_checked_at: iso(5 * 3600e3),
+        last_price: 418, best_price: 418, last_notified_price: 418, last_error: null,
+        last_result: {
+          title: 'Condor · direkt', detail: `${ddmm(todayISO(60))}–${ddmm(todayISO(67))} · MUC 06:30 → FNC 10:05 · 4 Std. 35 Min. · Preis inkl. Rückflug · mit Handgepäck-Trolley`,
+          link: 'https://www.google.com/travel/flights', source: 'google_calendar', insight: { level: 'typical', low: 380, high: 520 }, history: googleHistory(452),
+          best_dates: { o: todayISO(60), r: todayISO(67), p: 392, route: 'MUC-FNC' },
+          calendar: { 'MUC-FNC': { at: iso(5 * 3600e3), prices: calendar(0, 0) }, 'STR-FNC': { at: iso(29 * 3600e3), prices: calendar(3, 18) } },
+          sources: [{ source: 'google_calendar', price: 418, title: 'Condor · direkt', link: 'https://www.google.com/travel/flights' }],
+        },
+        created_at: iso(2 * 86400000), updated_at: iso(5 * 3600e3),
       },
       {
         id: exploreId, household_id: hid, kind: 'explore', title: `Ab Frankfurt im ${monthName}`,
@@ -458,7 +504,55 @@ function demoSeed() {
       },
     ],
     price_points: points,
+    ...demoKitchen(hid, iso),
     push_subscriptions: [],
     api_usage: [{ month: new Date().toISOString().slice(0, 7), searches: 37 }],
+  };
+}
+
+// Küche im Demo-Modus: ein paar Rezepte, ein Wochenplan, Vorrat und eine eigene Vorlage
+function demoKitchen(hid, iso) {
+  const r1 = uuid(); const r2 = uuid(); const r3 = uuid(); const r4 = uuid();
+  const base = { household_id: hid, nutrition: null, image_url: null, created_at: iso(5e8), updated_at: iso(5e8) };
+  const recipes = [
+    { ...base, id: r1, title: 'Käsespätzle mit Röstzwiebeln', servings: 4, minutes: 40, favorite: true, tags: ['vegetarisch', 'schwäbisch'],
+      source_url: 'https://www.chefkoch.de/',
+      ingredients: ['500 g Mehl', '5 Eier', '150 ml Wasser', '1 TL Salz', '250 g Bergkäse, gerieben', '3 Zwiebeln', '2 EL Butter', '1 Bund Schnittlauch'],
+      steps: ['Mehl, Eier, Wasser und Salz zu einem zähen Teig schlagen.', 'Teig portionsweise ins kochende Salzwasser schaben, aufschwimmen lassen.', 'Spätzle abwechselnd mit Käse schichten, Zwiebeln in Butter rösten und darüber geben.'] },
+    { ...base, id: r2, title: 'Hähnchen-Bowl mit Reis und Edamame', servings: 2, minutes: 25, favorite: false, tags: ['proteinreich', 'schnell'], source_url: null,
+      ingredients: ['300 g Hähnchenbrust', '150 g Basmatireis', '150 g Edamame', '1 Gurke', '2 Karotten', '1 Avocado', '3 EL Sojasoße', '1 EL Sesam'],
+      steps: ['Reis kochen.', 'Hähnchen in Streifen schneiden und scharf anbraten, mit Sojasoße ablöschen.', 'Gemüse schneiden und alles in Schalen anrichten, mit Sesam bestreuen.'] },
+    { ...base, id: r3, title: 'Overnight Oats mit Skyr', servings: 1, minutes: 5, favorite: false, tags: ['Frühstück'], source_url: null,
+      ingredients: ['50 g Haferflocken', '150 g Skyr', '100 ml Milch', '1 TL Honig', '80 g Heidelbeeren'],
+      steps: ['Alles in einem Glas verrühren.', 'Über Nacht in den Kühlschrank stellen.'] },
+    { ...base, id: r4, title: 'Pasta mit Salsiccia und Fenchel', servings: 2, minutes: 30, favorite: true, tags: ['italienisch'], source_url: null,
+      ingredients: ['250 g Rigatoni', '300 g Salsiccia', '1 Fenchel', '1 Zwiebel', '2 Zehen Knoblauch', '100 ml Weißwein', '100 g Sahne', '40 g Parmesan'],
+      steps: ['Salsiccia aus der Pelle drücken und krümelig anbraten.', 'Fenchel und Zwiebel dazugeben, mit Weißwein ablöschen.', 'Sahne einrühren, mit der Pasta und Parmesan mischen.'] },
+  ];
+  const plan = [
+    [0, 'abend', r2, 2], [1, 'abend', r4, 2], [2, 'fruehstueck', r3, 1], [3, 'abend', r1, 4], [5, 'abend', null, 2, 'Essen beim Italiener'],
+  ].map(([d, slot, rid, servings, title]) => ({
+    id: uuid(), household_id: hid, day: todayISO(d), slot, recipe_id: rid, title: title || recipes.find((r) => r.id === rid)?.title || '',
+    servings, note: '', created_at: iso(2e8), updated_at: iso(2e8),
+  }));
+  const pantry = [
+    ['Mehl', '🌾', 'backen', '', null], ['Eier', '🥚', 'kuehl', '6 Stück', todayISO(9)], ['Basmatireis', '🍚', 'vorrat', '', null],
+    ['Parmesan', '🧀', 'kuehl', 'angebrochen', todayISO(2)], ['Sojasoße', '🥢', 'konserven', '', null], ['Skyr', '🥛', 'kuehl', '', todayISO(-1)],
+  ].map(([name, emoji, category, spec, best]) => ({ id: uuid(), household_id: hid, name, emoji, category, spec, best_before: best, created_at: iso(3e8), updated_at: iso(3e8) }));
+  const log = [
+    ['fruehstueck', 'Overnight Oats mit Skyr', 452, 27, 64, 9, r3, 1],
+    ['mittag', 'Vollkornbrot mit Frischkäse', 380, 13, 48, 14, null, null],
+  ].map(([meal, label, kcal, protein, carbs, fat, rid, servings]) => ({
+    id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: todayISO(), meal, label, recipe_id: rid, food_code: null, grams: null, servings,
+    kcal, protein, carbs, fat, fiber: 6, created_at: iso(2e7), updated_at: iso(2e7),
+  }));
+  for (let d = 1; d <= 5; d++) {
+    log.push({ id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: todayISO(-d), meal: 'abend', label: 'Abendessen', recipe_id: null, food_code: null, grams: null, servings: null,
+      kcal: 1500 + ((d * 337) % 700), protein: 70 + ((d * 13) % 40), carbs: 180, fat: 60, fiber: 20, created_at: iso(d * 864e5), updated_at: iso(d * 864e5) });
+  }
+  return {
+    recipes, meal_plan: plan, pantry_items: pantry, food_log: log, user_settings: [],
+    shopping_templates: [{ id: uuid(), household_id: hid, name: 'Unser Wocheneinkauf', emoji: '🏠', items: ['Milch', 'Skyr', 'Haferflocken', 'Bananen', 'Äpfel', 'Brot', 'Eier', 'Gurke', 'Tomaten'], created_at: iso(4e8), updated_at: iso(4e8) }],
+    trip_spots: [],
   };
 }

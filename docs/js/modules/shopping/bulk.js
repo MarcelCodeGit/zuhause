@@ -47,10 +47,25 @@ export function splitSpeech(text, { known = () => false } = {}) {
   const parts = spoken.split(/\s*,\s*|\s+(?:und|sowie)\s+/i).map((p) => p.trim()).filter(Boolean);
   const out = [];
   for (const part of parts) {
-    // Ohne Kommas diktiert: "Milch Eier Brot" → drei Artikel, wenn jedes Wort ein bekannter Artikel ist
+    // Ohne Kommas diktiert: "Milch Eier Brot" → drei Artikel, "Wiener Würstchen Senf" → zwei –
+    // aber nur, wenn sich der ganze Teil restlos in bekannte Artikel zerlegen lässt
     const words = part.split(' ');
-    if (words.length > 1 && !/\d/.test(part) && words.every((w) => known(w))) out.push(...words);
+    const pieces = words.length > 1 && !/\d/.test(part) && !known(part) ? segment(words, known) : null;
+    if (pieces && pieces.length > 1) out.push(...pieces);
     else out.push(part);
+  }
+  return out;
+}
+
+// Zerlegt Wörter in möglichst lange bekannte Artikel (bis 4 Wörter). null, wenn ein Rest übrig bleibt.
+function segment(words, known) {
+  const out = [];
+  for (let i = 0; i < words.length;) {
+    let j = Math.min(words.length, i + 4);
+    while (j > i && !known(words.slice(i, j).join(' '))) j--;
+    if (j === i) return null;
+    out.push(words.slice(i, j).join(' '));
+    i = j;
   }
   return out;
 }

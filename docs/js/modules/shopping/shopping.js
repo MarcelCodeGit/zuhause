@@ -8,6 +8,7 @@ import {
 } from './catalog.js';
 import { splitText, splitSpeech, previewEntries, speechSupported, listen } from './bulk.js';
 import { learnOrder, createWakeLock, listAsText, shareText } from './trip.js';
+import { STARTER_TEMPLATES } from './templates.js';
 
 const RECENT_LIMIT = 30;
 const LIST_EMOJIS = ['🛒', '🧴', '🏠', '🥖', '🍷', '🎉', '🌿', '🐾', '💊', '🧰', '🎁', '🧺'];
@@ -22,6 +23,9 @@ export default {
     const lists = new SyncedCollection({ backend: ctx.backend, table: 'shopping_lists', householdId: hid, onError });
     const items = new SyncedCollection({ backend: ctx.backend, table: 'shopping_items', householdId: hid, onError });
     const overrides = new SyncedCollection({ backend: ctx.backend, table: 'catalog_overrides', householdId: hid, onError });
+    // Gemeinsam mit der Küche genutzt
+    const pantry = ctx.collection('pantry_items');
+    const templates = ctx.collection('shopping_templates');
     const listKey = `zuhause:${hid}:currentList`;
     const tripKey = `zuhause:${hid}:trip`;
     const seenKey = (listId) => `zuhause:${hid}:seen:${listId}`;
@@ -318,12 +322,13 @@ export default {
         if (learned) patch.category_order = learned;
         lists.patch(list.id, patch);
         if (!silent) {
-          const bought = items.all().filter((i) => i.list_id === t.listId && i.checked && !i.deleted && Date.parse(i.updated_at) >= t.startedAt).length;
+          const boughtItems = items.all().filter((i) => i.list_id === t.listId && i.checked && !i.deleted && Date.parse(i.updated_at) >= t.startedAt);
+          const bought = boughtItems.length;
           const mins = Math.max(1, Math.round((Date.now() - t.startedAt) / 60000));
           const text = `Fertig! ${bought} Artikel in ${mins} Min.${learned ? ' Die Reihenfolge der Abteilungen ist jetzt wie euer Weg durch den Laden.' : ''}`;
           toast(text, learned
             ? { actionLabel: 'Rückgängig', duration: 7000, onAction: () => lists.patch(list.id, { category_order: before }) }
-            : { duration: 4500 });
+            : bought ? { actionLabel: 'In den Vorrat', duration: 9000, onAction: () => openToPantry(boughtItems) } : { duration: 4500 });
         }
       }
       render();
@@ -376,6 +381,8 @@ export default {
         title: `${list.emoji} ${list.name}`,
         body: h('div', { class: 'list' },
           row('paste', 'Mehrere auf einmal', 'Zutaten aus einem Rezept oder eine Liste einfügen', () => openBulk('')),
+          row('list', 'Vorlagen', 'Grillabend, Raclette … mit einem Tipp auf die Liste', openTemplates),
+          row('archive', 'Gekauftes in den Vorrat', 'Was ihr heute gekauft habt, im Vorrat merken', () => openToPantry()),
           micBtn ? row('mic', 'Per Sprache', '„Milch, Eier und zwei Liter Wasser“', toggleVoice) : null,
           row('cart', inTrip(list) ? 'Einkauf beenden' : 'Einkaufsmodus', 'Bildschirm bleibt an, Fortschritt, lernt euren Weg', toggleTrip),
           row('share', 'Liste teilen', 'Als Text, z. B. per WhatsApp', shareList),
@@ -393,9 +400,10 @@ export default {
     }
 
     // ---------- Fenster: Mehrere auf einmal ----------
-    function openBulk(initial = '', { title = 'Mehrere hinzufügen', keepStaples = false } = {}) {
+    function openBulk(initial = '', { title = 'Mehrere hinzufügen', keepStaples = false, source = '', onDone = null } = {}) {
       const list = currentList();
       if (!list) return;
+      const inPantry = new Set(pantry.all().map((p) => norm(p.name)));
       const ov = overrideMap();
       const known = knownItem(ov);
       const onList = new Set(listItems(list.id).filter((i) => !i.checked).map((i) => norm(i.name)));
@@ -415,7 +423,8 @@ export default {
       const draw = () => {
         const before = new Map(entries.map((e) => [e.key, e.selected]));
         entries = previewEntries(splitText(area.value, { known }), { overrides: ov, onList }).map((e) => ({
-          ...e, selected: before.has(e.key) ? before.get(e.key) : (keepStaples && e.staple && !e.already) || e.selected,
+          ...e, pantry: inPantry.has(e.key),
+          selected: before.has(e.key) ? before.get(e.key) : !inPantry.has(e.key) && ((keepStaples && e.staple && !e.already) || e.selected),
         }));
         preview.replaceChildren(...entries.map((e) => {
           const box = h('input', { type: 'checkbox', checked: e.selected, 'aria-label': `${e.name} hinzufügen` });
@@ -423,7 +432,7 @@ export default {
             box,
             h('span', { class: 'emoji', text: e.emoji }),
             h('span', { class: 'grow' }, h('span', { class: 'b-name', text: e.name }), e.spec ? h('span', { class: 'b-spec', text: e.spec }) : null),
-            e.already ? h('span', { class: 'pill', text: 'schon drauf' }) : e.staple ? h('span', { class: 'pill', text: 'habt ihr sicher' }) : null);
+            e.already ? h('span', { class: 'pill', text: 'schon drauf' }) : e.pantry ? h('span', { class: 'pill', text: 'im Vorrat' }) : e.staple ? h('span', { class: 'pill', text: 'habt ihr sicher' }) : null);
           box.addEventListener('change', () => { e.selected = box.checked; row.classList.toggle('off', !e.selected); updateBtn(); });
           return row;
         }));
@@ -448,7 +457,120 @@ export default {
       function confirm() {
         const chosen = entries.filter((e) => e.selected);
         sheet.close();
-        addMany(chosen);
+        addMany(chosen, { source });
+        onDone?.();
+      }
+    }
+
+    // ---------- Vorlagen ----------
+    function templateText(tpl) { return (tpl.items || []).join('\n'); }
+    function openTemplates() {
+      const own = templates.all().sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      const ownNames = new Set(own.map((t) => norm(t.name)));
+      const starters = STARTER_TEMPLATES.filter((t) => !ownNames.has(norm(t.name)));
+      const card = (tpl, isOwn) => h('div', { class: 'list-row' },
+        h('button', { class: 'grow tpl-main', type: 'button', onclick: () => { sheet.close(); openBulk(templateText(tpl), { title: `${tpl.emoji} ${tpl.name}`, source: `${tpl.name}: ` }); } },
+          h('span', { class: 'emoji', text: tpl.emoji }),
+          h('span', { class: 'grow' }, h('div', { class: 'title', text: tpl.name }), h('div', { class: 'sub', text: `${tpl.items.length} Artikel${isOwn ? '' : ' · Vorschlag'}` }))),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${tpl.name} bearbeiten`, onclick: () => { sheet.close(); editTemplate(isOwn ? tpl : { ...tpl, id: null }); } }, icon('edit')));
+      const sheet = openSheet({
+        title: 'Vorlagen',
+        body: [
+          h('p', { class: 'hint', style: { marginTop: 0 }, text: 'Antippen zeigt die Vorschau. Was ihr schon habt, könnt ihr dort abwählen.' }),
+          h('div', { class: 'list' }, own.map((t) => card(t, true)), starters.map((t) => card(t, false))),
+        ],
+        footer: [
+          h('button', { class: 'btn secondary', type: 'button', onclick: () => { sheet.close(); saveListAsTemplate(); } }, 'Aktuelle Liste merken'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); editTemplate({ id: null, name: '', emoji: '📝', items: [] }); } }, icon('plus'), 'Neue Vorlage'),
+        ],
+      });
+    }
+    function saveListAsTemplate() {
+      const list = currentList();
+      const open = list ? listItems(list.id).filter((i) => !i.checked) : [];
+      if (!open.length) { toast('Die Liste ist leer.'); return; }
+      editTemplate({ id: null, name: '', emoji: list.emoji || '📝', items: open.map((i) => (i.spec ? `${i.spec} ${i.name}` : i.name)) });
+    }
+    function editTemplate(tpl) {
+      const nameIn = h('input', { class: 'input', value: tpl.name, maxlength: '60', placeholder: 'z. B. Wocheneinkauf' });
+      const emojiIn = h('input', { class: 'input emoji', value: tpl.emoji || '📝', maxlength: '16', 'aria-label': 'Emoji', style: { width: '76px', flex: 'none', textAlign: 'center', fontSize: '24px' } });
+      const area = h('textarea', { class: 'input', rows: '8', placeholder: 'Ein Artikel pro Zeile' });
+      area.value = templateText(tpl);
+      const save = () => {
+        const name = nameIn.value.trim().slice(0, 60);
+        const lines = area.value.split('\n').map((l) => l.trim().slice(0, 100)).filter(Boolean).slice(0, 150);
+        if (!name) { toast('Bitte einen Namen eingeben.'); nameIn.focus(); return; }
+        if (!lines.length) { toast('Bitte mindestens einen Artikel eintragen.'); area.focus(); return; }
+        const data = { name, emoji: emojiIn.value.trim() || '📝', items: lines };
+        if (tpl.id) templates.patch(tpl.id, data); else templates.insert(data);
+        sheet.close();
+        toast(`Vorlage „${name}“ gespeichert`);
+      };
+      const sheet = openSheet({
+        title: tpl.id ? 'Vorlage bearbeiten' : 'Neue Vorlage',
+        body: [
+          h('label', { class: 'field' }, h('span', { text: 'Name' }), h('div', { class: 'row' }, emojiIn, nameIn)),
+          h('label', { class: 'field' }, h('span', { text: 'Artikel' }), area),
+        ],
+        footer: [
+          tpl.id ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+            if (await confirmDialog(`Vorlage „${tpl.name}“ löschen?`, { ok: 'Löschen', danger: true })) { templates.remove(tpl.id); sheet.close(); }
+          } }, icon('trash'), 'Löschen') : h('button', { class: 'btn secondary', type: 'button', text: 'Abbrechen', onclick: () => sheet.close() }),
+          h('button', { class: 'btn', type: 'button', text: 'Speichern', onclick: save }),
+        ],
+      });
+      if (!tpl.name) nameIn.focus();
+    }
+
+    // ---------- Gekauftes → Vorrat ----------
+    function openToPantry(given) {
+      const list = currentList();
+      const since = Date.now() - 12 * 3600e3;
+      const bought = given || (list ? items.all().filter((i) => i.list_id === list.id && i.checked && !i.deleted && Date.parse(i.updated_at) >= since) : []);
+      const have = new Set(pantry.all().map((p) => norm(p.name)));
+      const rows = bought.filter((i, idx, arr) => arr.findIndex((x) => norm(x.name) === norm(i.name)) === idx)
+        .map((i) => ({ item: i, selected: !have.has(norm(i.name)) && !['sonstiges', 'drogerie', 'haushalt'].includes(i.category), had: have.has(norm(i.name)) }));
+      if (!rows.length) { toast('Heute ist noch nichts abgehakt.'); return; }
+      const btn = h('button', { class: 'btn', type: 'button' });
+      const upd = () => { const n = rows.filter((r) => r.selected).length; btn.textContent = n ? `${n} in den Vorrat` : 'In den Vorrat'; btn.disabled = !n; };
+      const body = h('div', { class: 'bulk-list' }, rows.map((r) => {
+        const box = h('input', { type: 'checkbox', checked: r.selected, 'aria-label': `${r.item.name} in den Vorrat` });
+        const row = h('label', { class: `bulk-row${r.selected ? '' : ' off'}` }, box,
+          h('span', { class: 'emoji', text: r.item.emoji || CATEGORY_BY_ID[r.item.category]?.emoji || '🛍️' }),
+          h('span', { class: 'grow' }, h('span', { class: 'b-name', text: r.item.name }), r.item.spec ? h('span', { class: 'b-spec', text: r.item.spec }) : null),
+          r.had ? h('span', { class: 'pill', text: 'schon im Vorrat' }) : null);
+        box.addEventListener('change', () => { r.selected = box.checked; row.classList.toggle('off', !r.selected); upd(); });
+        return row;
+      }));
+      const sheet = openSheet({
+        title: 'In den Vorrat',
+        body: [h('p', { class: 'hint', style: { marginTop: 0 }, text: 'Was soll die Küche als „da“ kennen? Ablaufdaten könnt ihr dort eintragen.' }), body],
+        footer: [h('button', { class: 'btn secondary', type: 'button', text: 'Abbrechen', onclick: () => sheet.close() }), btn],
+      });
+      btn.onclick = () => {
+        const chosen = rows.filter((r) => r.selected);
+        for (const { item } of chosen) {
+          if (have.has(norm(item.name))) continue;
+          pantry.insert({ name: item.name.slice(0, 60), emoji: item.emoji || '', category: item.category || 'sonstiges', spec: (item.spec || '').slice(0, 60), best_before: null });
+        }
+        sheet.close();
+        toast(`${chosen.length} im Vorrat gemerkt`, { actionLabel: 'Zur Küche', onAction: () => ctx.navigate('#/kueche?tab=vorrat') });
+      };
+      upd();
+    }
+
+    // Übergaben aus der Küche (Rezept → Einkaufsliste) und vom Teilen-Menü
+    function takeHandoff(params) {
+      if (params?.get?.('bulk')) {
+        const job = ctx.handoff.get('shopping:bulk');
+        ctx.handoff.delete('shopping:bulk');
+        window.history.replaceState(null, '', '#/einkauf');
+        if (job?.text) setTimeout(() => openBulk(job.text, { title: job.title || 'Zutaten hinzufügen', source: job.source || '', onDone: job.onDone }), 50);
+      } else if (params?.get?.('share')) {
+        let shared = null;
+        try { shared = JSON.parse(sessionStorage.getItem('zuhause:share') || 'null'); sessionStorage.removeItem('zuhause:share'); } catch { /* egal */ }
+        window.history.replaceState(null, '', '#/einkauf');
+        if (shared?.text) setTimeout(() => openBulk(shared.text, { title: 'Geteilt: hinzufügen' }), 50);
       }
     }
 
@@ -779,7 +901,7 @@ export default {
     render();
 
     return {
-      show() { visible = true; loadSeen(currentList()?.id); render(); },
+      show(params) { visible = true; loadSeen(currentList()?.id); render(); takeHandoff(params); },
       hide() { markSeen(); visible = false; stopListening?.(); },
       destroy() {
         markSeen();

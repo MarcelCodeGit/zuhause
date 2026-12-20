@@ -1,5 +1,5 @@
 // Entscheidungen des Preiswächters – ohne Netzwerk, damit sie leicht zu testen sind.
-import { money } from './serpapi.mjs';
+import { money, dayRange } from './serpapi.mjs';
 
 const KIND_EMOJI = { flight: '✈️', hotel: '🏨', rental: '🏡', villa: '🏝️', explore: '🌍' };
 export const FURTHER_DROP = 0.97; // erneut melden, wenn der Preis nochmal ≥ 3 % fällt
@@ -23,6 +23,7 @@ export function startOfNextMonth(now = new Date()) {
 export function isExpired(watch, now = new Date()) {
   const p = watch.params || {};
   if (watch.kind === 'explore') return Boolean(p.until) && p.until < berlinToday(now);
+  if (watch.kind === 'flight' && p.flex) return !p.flex.end || p.flex.end <= berlinToday(now);
   const start = watch.kind === 'flight' ? p.outbound : p.checkin;
   return !start || start <= berlinToday(now);
 }
@@ -76,9 +77,10 @@ export function buildNotification(watch, result, { again = false, low = false, p
       ? `Neuer Tiefstpreis (vorher ${money(previousBest, currency)}): ${list}. Eure Schwelle: ${threshold}.`
       : `${again ? 'Noch günstiger! ' : ''}${under.length === 1 ? '1 Ziel' : `${under.length} Ziele`} unter ${threshold}: ${list}.`;
   } else {
-    const where = sourceLabel
+    const where = (sourceLabel
       ? ` Bei ${sourceLabel}${viaText}${result.title ? `: ${result.title}` : ''}`
-      : (result.title ? ` ${result.title}` : '');
+      : (result.title ? ` ${result.title}` : ''))
+      + (result.best?.o ? ` · Termin ${dayRange(result.best.o, result.best.r)}` : '');
     body = low
       ? `Neuer Tiefstpreis – vorher ${money(previousBest, currency)}, eure Schwelle liegt bei ${threshold}.${where}`
       : `${again ? 'Noch günstiger! ' : ''}Unter eurer Schwelle von ${threshold}.${where}`;
@@ -152,10 +154,11 @@ export function buildDigest(watches, points, now = new Date()) {
 export function readConfig(env) {
   const cfg = {
     supabaseUrl: (env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
-    secretKey: (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
-    serpApiKey: (env.SERPAPI_KEY || '').trim(),
-    vapidPublicKey: (env.VAPID_PUBLIC_KEY || '').trim(),
-    vapidPrivateKey: (env.VAPID_PRIVATE_KEY || '').trim(),
+    // Schlüssel enthalten nie Leerzeichen – beim Kopieren mitgerutschte Zeilenumbrüche werden entfernt
+    secretKey: (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').replace(/\s+/g, ''),
+    serpApiKey: (env.SERPAPI_KEY || '').replace(/\s+/g, ''),
+    vapidPublicKey: (env.VAPID_PUBLIC_KEY || '').replace(/\s+/g, ''),
+    vapidPrivateKey: (env.VAPID_PRIVATE_KEY || '').replace(/\s+/g, ''),
     vapidSubject: (env.VAPID_SUBJECT || env.APP_URL || 'https://github.com').trim(),
     appUrl: (env.APP_URL || '').trim(),
     monthlyLimit: positiveInt(env.MONTHLY_SEARCH_LIMIT, 240),

@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v1.3.0';
+const VERSION = 'zuhause-v1.5.0';
 const SHELL = [
   './',
   'index.html',
@@ -18,13 +18,25 @@ const SHELL = [
   'js/modules/shopping/catalog.js',
   'js/modules/shopping/bulk.js',
   'js/modules/shopping/trip.js',
+  'js/modules/shopping/templates.js',
+  'js/modules/kitchen/kitchen.js',
+  'js/modules/kitchen/common.js',
+  'js/modules/kitchen/recipes.js',
+  'js/modules/kitchen/plan.js',
+  'js/modules/kitchen/pantry.js',
+  'js/modules/kitchen/nutrition.js',
+  'js/modules/kitchen/ingredients.js',
+  'js/modules/kitchen/foods.js',
+  'data/foods.json',
   'js/modules/travel/travel.js',
   'js/modules/travel/common.js',
   'js/modules/travel/form.js',
   'js/modules/travel/detail.js',
   'js/modules/travel/airports.js',
+  'js/modules/travel/guide.js',
   'js/modules/settings/settings.js',
   'vendor/supabase.js',
+  'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',

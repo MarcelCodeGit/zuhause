@@ -45,6 +45,8 @@ export function buildGoogleParams(watch) {
     if (out) q.outbound_times = googleHours(out);
     if (back && p.return) q.return_times = googleHours(back);
     if (p.max_hours > 0) q.max_duration = p.max_hours * 60; // Minuten
+    // Handgepäck (Trolley): Google rechnet die Gebühren der Airlines in den Preis ein
+    if (p.bags > 0) q.bags = Math.min(Number(p.bags), (p.adults || 1) + (p.children || 0));
     return q;
   }
   const q = {
@@ -71,10 +73,25 @@ export function buildGoogleParams(watch) {
   return q;
 }
 
+// Googles Preisverlauf der letzten Wochen: [[Zeit in ms, Preis], …], höchstens 60 Punkte
+export function parseHistory(json, max = 60) {
+  const raw = json?.price_insights?.price_history;
+  if (!Array.isArray(raw)) return null;
+  const points = raw
+    .filter((x) => Array.isArray(x) && typeof x[0] === 'number' && typeof x[1] === 'number' && x[1] > 0)
+    .map(([t, price]) => [t < 1e12 ? t * 1000 : t, round2(price)])
+    .sort((a, b) => a[0] - b[0]);
+  if (points.length < 2) return null;
+  if (points.length <= max) return points;
+  const step = (points.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => points[Math.round(i * step)]);
+}
+
 export function parseGoogleFlights(json, watch = {}) {
   const p = watch.params || {};
   const link = httpsOrNull(json.search_metadata?.google_flights_url);
   const insight = parseInsight(json);
+  const history = parseHistory(json);
   const limit = maxStops(p);
   const out = hourWindow(p.out_from, p.out_to);
   const maxMin = p.max_hours > 0 ? p.max_hours * 60 : null;
@@ -87,7 +104,7 @@ export function parseGoogleFlights(json, watch = {}) {
     .sort((a, b) => a.price - b.price);
   if (!options.length) {
     const lowest = json.price_insights?.lowest_price;
-    return { price: !filtered && typeof lowest === 'number' ? lowest : null, link, title: null, detail: null, count: 0, insight };
+    return { price: !filtered && typeof lowest === 'number' ? lowest : null, link, title: null, detail: null, count: 0, insight, history };
   }
   const best = options[0];
   const legs = Array.isArray(best.flights) ? best.flights : [];
@@ -103,9 +120,11 @@ export function parseGoogleFlights(json, watch = {}) {
       first && last ? `${first.id} ${clock(first.time)} → ${last.id} ${clock(last.time)}` : null,
       best.total_duration ? duration(best.total_duration) : null,
       roundTrip ? 'Preis inkl. Rückflug' : null,
+      p.bags > 0 ? 'mit Handgepäck-Trolley' : null,
     ].filter(Boolean).join(' · '),
     count: options.length,
     insight,
+    history,
   };
 }
 
