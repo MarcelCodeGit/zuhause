@@ -168,6 +168,7 @@ function renderOnboarding() {
 function renderShell() {
   const banners = h('div', { class: 'banners' });
   const view = h('main', { class: 'view' });
+  let shellEl = null;
   const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' });
   const mounted = new Map();
   const badges = new Map();
@@ -217,7 +218,7 @@ function renderShell() {
     badges.set(mod.id, badge);
     const tab = h('button', { class: 'tab', type: 'button', dataset: { id: mod.id }, onclick: () => navigate(`#/${mod.id}`) },
       h('span', { class: 'tab-pill' }, icon(mod.icon, 'ic')),
-      h('span', { text: mod.title }),
+      h('span', { class: 'tab-label', text: mod.title }),
       badge);
     tabbar.append(tab);
   }
@@ -233,6 +234,7 @@ function renderShell() {
       if (prev) { prev.el.hidden = true; prev.instance?.hide?.(); }
     }
     active = mod.id;
+    shellEl?.setAttribute('data-active', mod.id);
     let entry = mounted.get(mod.id);
     if (!entry) {
       const el = h('section', { class: 'module', 'data-module': mod.id });
@@ -243,6 +245,11 @@ function renderShell() {
         try {
           const impl = (await mod.load()).default;
           entry.instance = await impl.mount(el, ctx);
+          // kleine Zeile über der Überschrift (rein optisch)
+          const head = el.querySelector('.mod-head');
+          if (mod.tagline && head?.querySelector('h1') && !head.querySelector('.eyebrow')) {
+            head.prepend(h('p', { class: 'eyebrow', text: mod.tagline }));
+          }
         } catch (e) {
           console.error(e);
           el.replaceChildren(h('div', { class: 'empty' },
@@ -253,6 +260,9 @@ function renderShell() {
       })();
     }
     entry.el.hidden = false;
+    entry.el.classList.remove('enter');
+    void entry.el.offsetWidth; // Animation neu starten
+    entry.el.classList.add('enter');
     await entry.ready;
     if (active === mod.id) entry.instance?.show?.(params);
   }
@@ -300,7 +310,8 @@ function renderShell() {
   const offInstall = onInstallChange(renderBanners);
   window.addEventListener('hashchange', onHash);
 
-  root.replaceChildren(h('div', { class: 'shell' }, banners, view, tabbar));
+  shellEl = h('div', { class: 'shell' }, h('div', { class: 'aurora', 'aria-hidden': 'true' }), banners, view, tabbar);
+  root.replaceChildren(shellEl);
   renderBanners();
   onHash();
   // Passt die Datenbank zur App-Version? (sonst schlagen neue Felder fehl)

@@ -27,6 +27,12 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 - Einkaufsliste: `shopping_items.added_by` (wer eingetragen hat, für Initiale und „neu“), `buy_count` (für „Oft gekauft“); `shopping_lists.shopper_name/shopping_since` (Einkaufsmodus läuft), `learn_order`. Haushalts-Einstellungen in `households.settings` (jsonb, z. B. `weekly_digest`).
 - `.github/workflows/preiswaechter.yml` – alle 3 Std. + manuell; Secrets: SUPABASE_URL, SUPABASE_SECRET_KEY, SERPAPI_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
 
+## Design (v1.6)
+
+- `docs/css/app.css` ist ein durchgängiges Designsystem (Abschnitte 1–10 oben in der Datei). Farben, Schatten, Rundungen und Bewegung nur über die Tokens in `:root` (Hell/Dunkel). Schrift: Plus Jakarta Sans (variabel, `docs/fonts/`, OFL).
+- Jeder Bereich hat eine Stimmungsfarbe: `.shell[data-active="…"]` setzt `--aura-*` (Lichtschein oben, `.aurora`) und `--section` (Unterzeile `.eyebrow`, aus `tagline` in `modules/index.js`). Aktionen bleiben im Marken-Grün (`--brand-grad`).
+- Einkaufskacheln bekommen ihren Farbton über `data-cat` (Hue `--h` je Abteilung).
+
 ## Regeln
 
 - Jede Haushalts-Tabelle hat `household_id` und RLS mit `public.is_member(household_id)`. Neue Tabellen nach demselben Muster anlegen, `grant` für `authenticated` ergänzen und bei Bedarf zur Publication `supabase_realtime` hinzufügen (siehe Ende von schema.sql). Tabellen, die über `SyncedCollection` laufen, brauchen `id uuid`, `created_at`, `updated_at`.

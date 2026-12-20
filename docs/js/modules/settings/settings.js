@@ -19,7 +19,15 @@ export default {
       const codeEl = h('div', { class: 'code', text: household.invite_code || '—' });
       const nameIn = h('input', { class: 'input', value: household.name, maxlength: '60' });
 
+      const initial = (m) => (m.display_name || '?').trim().charAt(0).toUpperCase() || '?';
       body.replaceChildren(
+        // ----- Überblick -----
+        h('div', { class: 'household-hero' },
+          h('div', { class: 'hh-icon', 'aria-hidden': 'true' }, h('img', { src: 'icons/icon.svg', alt: '' })),
+          h('div', { class: 'grow' },
+            h('div', { class: 'hh-name', text: household.name }),
+            h('div', { class: 'hh-sub', text: `${members.length} ${members.length === 1 ? 'Mitglied' : 'Mitglieder'}${demo ? ' · Demo' : ''}` })),
+          h('div', { class: 'hh-avatars' }, members.slice(0, 4).map((m) => h('span', { class: `hh-av${m.user_id === ctx.user.id ? ' me' : ''}`, title: m.display_name || '', text: initial(m) })))),
         // ----- Haushalt -----
         h('div', { class: 'section-title', text: 'Haushalt' }),
         h('div', { class: 'card' },
@@ -83,7 +91,7 @@ export default {
           demo ? null : row('👋', 'Haushalt verlassen', 'Du siehst die gemeinsamen Daten dann nicht mehr.',
             h('button', { class: 'btn small danger', type: 'button', text: 'Verlassen', onclick: leave })),
         ),
-        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 1.5`),
+        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 1.6`),
       );
     }
 

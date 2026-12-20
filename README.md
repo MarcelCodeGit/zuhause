@@ -226,9 +226,11 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
 
+**Version 1.6** (neues Design) braucht nur Schritt 1 und 3 – keine Datenbank-Änderung.
+
 **Version 1.5** (Küche, Ernährung, Guide) braucht Schritt 1, 2 und 3 **und einmalig die Rezept-Funktion** für den Link-Import:
 
-4. Supabase → links **Edge Functions** → **Deploy a new function** → **Via Editor**. Als Namen genau `recipe-import` eintragen, den Beispielcode im Editor komplett löschen und den Inhalt von `supabase/functions/recipe-import/index.ts` einfügen → **Deploy function**. Die Einstellung „Verify JWT“ eingeschaltet lassen. Kostenlos (500.000 Aufrufe im Monat). Ohne diesen Schritt geht alles andere trotzdem, nur der Link-Import meldet „noch nicht eingerichtet“ – Rezepte lassen sich dann von Hand eintragen.
+4. Supabase → links **Edge Functions** → **Deploy a new function** → **Via Editor**. Als Namen genau `recipe-import` eintragen, den Beispielcode im Editor komplett löschen und den Inhalt von `supabase/functions/recipe-import/index.ts` einfügen → **Deploy function**. Danach unter **Settings** „Verify JWT with legacy secret“ **ausschalten** und speichern – die Funktion prüft selbst, ob jemand aus eurer App angemeldet ist. Kostenlos (500.000 Aufrufe im Monat). Ohne diesen Schritt geht alles andere trotzdem, nur der Link-Import meldet „noch nicht eingerichtet“ – Rezepte lassen sich dann von Hand eintragen.
 
 Version 1.3 braucht Schritt 2 (neue Felder für Einkaufsmodus, „Oft gekauft“, Wochenrückblick und „Überall hin“). Version 1.3.1 (großer Artikel-Katalog, Heimatflughäfen) braucht nur Schritt 1 und 3.
 

@@ -2,7 +2,8 @@
 // Fast alle Rezeptseiten (Chefkoch, Lecker, Kitchen Stories, Blogs …) beschreiben ihr Rezept
 // zusätzlich maschinenlesbar (schema.org/Recipe als JSON-LD). Das lesen wir aus.
 // Einrichten: Supabase → Edge Functions → Deploy a new function → Via Editor → Name „recipe-import“,
-// diesen Code einfügen, Deploy. „Verify JWT“ eingeschaltet lassen (nur angemeldete Nutzer).
+// diesen Code einfügen, Deploy. Unter Settings „Verify JWT with legacy secret“ AUSschalten –
+// die Funktion prüft selbst, ob jemand aus eurer App angemeldet ist (funktioniert mit alten und neuen Supabase-Schlüsseln).
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -139,9 +140,24 @@ async function readLimited(res) {
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-export async function handler(req) {
+// Nur angemeldete Nutzer: Supabase Auth fragen, ob der mitgeschickte Login gültig ist.
+export async function isSignedIn(req) {
+  const auth = req.headers.get('authorization') || '';
+  const apikey = req.headers.get('apikey') || '';
+  const base = typeof Deno !== 'undefined' ? Deno.env.get('SUPABASE_URL') : '';
+  if (!base || !/^Bearer\s+\S+\.\S+\.\S+$/.test(auth) || !apikey) return false;
+  try {
+    const res = await fetch(`${base}/auth/v1/user`, { headers: { Authorization: auth, apikey } });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function handler(req, { checkAuth = isSignedIn } = {}) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply({ error: 'Nur POST.' }, 405);
+  if (!(await checkAuth(req))) return reply({ error: 'Bitte in der App anmelden.' }, 401);
   let body;
   try { body = await req.json(); } catch { return reply({ error: 'Ungültige Anfrage.' }, 400); }
   const url = safeUrl(body?.url);
@@ -176,4 +192,4 @@ export async function handler(req) {
   }
 }
 
-if (typeof Deno !== 'undefined') Deno.serve(handler);
+if (typeof Deno !== 'undefined') Deno.serve((req) => handler(req));

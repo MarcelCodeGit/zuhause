@@ -752,7 +752,7 @@ export default {
       const fresh = kind === 'active' && isNew(item);
       const count = kind === 'recent' && recentMode === 'often' && item.buy_count > 1 ? `${item.buy_count}× gekauft` : '';
       return h('button', {
-        class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}`, type: 'button', dataset: { id: item.id, kind },
+        class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}`, type: 'button', dataset: { id: item.id, kind, cat: item.category || 'sonstiges' },
         'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}`,
         title: kind === 'active' ? 'Antippen = gekauft · lange drücken = bearbeiten' : 'Antippen = wieder auf die Liste',
       },
@@ -764,7 +764,7 @@ export default {
 
     function catTitle(catId) {
       const c = CATEGORY_BY_ID[catId] || CATEGORY_BY_ID.sonstiges;
-      return h('div', { class: 'cat-title' }, h('span', { class: 'emoji', text: c.emoji }), c.name);
+      return h('div', { class: 'cat-title', dataset: { cat: c.id } }, h('span', { class: 'emoji', text: c.emoji }), c.name);
     }
 
     function renderSuggestions(all) {
@@ -783,7 +783,7 @@ export default {
           const there = onList.get(s.key);
           return h('button', {
             class: `tile suggest${s.isNew ? ' new-item' : ''}${there ? ' on-list' : ''}`, type: 'button',
-            dataset: { id: String(idx), kind: 'suggest' }, 'aria-label': `${s.name} hinzufügen`,
+            dataset: { id: String(idx), kind: 'suggest', cat: s.category || 'sonstiges' }, 'aria-label': `${s.name} hinzufügen`,
           },
           h('span', { class: 't-emoji', text: s.emoji }),
           h('span', { class: 't-name', text: s.name }),
