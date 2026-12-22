@@ -327,7 +327,7 @@ export function createGuide(root, { ctx, watches }) {
         h('div', { class: 'segmented' },
           h('button', { type: 'button', 'aria-pressed': String(view === 'entdecken'), onclick: () => { view = 'entdecken'; draw(); } }, 'Entdecken'),
           h('button', { type: 'button', 'aria-pressed': String(view === 'plan'), onclick: () => { view = 'plan'; draw(); } }, `Unser Plan${saved.length ? ` (${saved.length})` : ''}`))),
-      view === 'entdecken' ? h('div', { class: 'segmented compact' }, CATEGORIES.map((c) => h('button', { type: 'button', 'aria-pressed': String(c.id === cat), onclick: () => { cat = c.id; draw(); } }, `${c.emoji} ${c.label}`))) : null);
+      view === 'entdecken' ? h('div', { class: 'segmented compact' }, CATEGORIES.map((c) => h('button', { type: 'button', 'aria-pressed': String(c.id === cat), onclick: () => { cat = c.id; draw(); } }, `${c.label}`))) : null);
     if (view === 'plan') drawPlan(); else drawList();
   }
 

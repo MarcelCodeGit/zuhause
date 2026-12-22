@@ -2,7 +2,6 @@
 // Gesucht wird im Hintergrund (GitHub Actions, siehe worker/). Fällt ein Preis unter
 // eure Schwelle, kommt eine Push-Nachricht auf alle eingeschalteten Geräte.
 import { h, icon, toast, fmtPrice, relTime } from '../../ui.js';
-import { SyncedCollection } from '../../sync.js';
 import { getPushState, enablePush } from '../../push.js';
 import { showInstallHelp } from '../../install.js';
 import {
@@ -18,7 +17,7 @@ export { KINDS, SOURCES, sourcesOf };
 export default {
   async mount(root, ctx) {
     const hid = ctx.household.id;
-    const watches = new SyncedCollection({ backend: ctx.backend, table: 'travel_watches', householdId: hid, onError: (e) => ctx.reportError(e) });
+    const watches = ctx.collection('travel_watches');
     const pointsCache = new Map();
     let usage = null;
     let highlight = null;
@@ -41,7 +40,7 @@ export default {
       paneTabs, watchPane, guidePane);
     function setPane(p, place) {
       pane = p;
-      paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['guide', 'Entdecken']].map(([id, label]) => h('button', {
+      paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['guide', 'Reiseziele']].map(([id, label]) => h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(id === pane), text: label, onclick: () => setPane(id),
       })));
       watchPane.hidden = pane !== 'watch';
@@ -81,7 +80,7 @@ export default {
       if (state === 'off') {
         button = h('button', { class: 'btn small', type: 'button', onclick: async () => {
           button.disabled = true;
-          try { await enablePush(ctx.backend, ctx.household, ctx.config); toast('Benachrichtigungen sind an 🔔'); } catch (e) { toast(e.message); }
+          try { await enablePush(ctx.backend, ctx.household, ctx.config); toast('Benachrichtigungen sind an'); } catch (e) { toast(e.message); }
           button.disabled = false;
           renderPush();
         } }, icon('bell'), 'Einschalten');
@@ -107,7 +106,7 @@ export default {
       const deals = active.filter((w) => w.last_price != null && Number(w.last_price) <= Number(w.threshold)).length;
       summary.replaceChildren(...[
         h('span', {}, h('b', { text: String(active.length) }), ' Wächter aktiv'),
-        deals ? h('span', { class: 'pill deal', text: `🎉 ${deals} unter der Schwelle` }) : null,
+        deals ? h('span', { class: 'pill deal', text: `${deals} unter der Schwelle` }) : null,
         h('span', {}, 'ca. ', h('b', { text: String(planned) }), ' Suchen/Monat geplant'),
         usage != null ? h('span', {}, h('b', { text: String(usage) }), ` von ${FREE_SEARCHES} gratis verbraucht`) : null,
         planned > FREE_SEARCHES - 10 ? h('span', { class: 'pill error', text: 'Mehr als das Gratis-Kontingent – seltener suchen lassen' }) : null,
@@ -184,7 +183,7 @@ export default {
       else if (w.last_error) status = h('span', { class: 'pill error', text: w.last_error });
       else if (price == null && w.last_checked_at) status = h('span', { class: 'pill', text: 'Gerade keine Angebote gefunden' });
       else if (price == null) status = h('span', { class: 'pill', text: 'Wartet auf die erste Suche' });
-      else if (below) status = h('span', { class: 'pill deal', text: w.kind === 'explore' ? '🎉 Ziel unter eurer Schwelle' : '🎉 Unter eurer Schwelle' });
+      else if (below) status = h('span', { class: 'pill deal', text: w.kind === 'explore' ? 'Ziel unter eurer Schwelle' : 'Unter eurer Schwelle' });
       else status = h('span', { class: 'pill', text: `${fmtPrice(price - Number(w.threshold), w.currency)} über Schwelle` });
 
       const next = Math.max(new Date(w.next_check_at).getTime(), now);
@@ -297,7 +296,7 @@ export default {
     watches.subscribe(render);
     render();
     renderPush();
-    await watches.start();
+    await ctx.collectionReady('travel_watches');
     loadUsage();
     const onVisible = () => { if (document.visibilityState === 'visible') { renderPush(); loadUsage(); } };
     document.addEventListener('visibilitychange', onVisible);
@@ -314,7 +313,6 @@ export default {
       },
       hide() { visible = false; },
       destroy() {
-        watches.stop();
         guide?.destroy();
         clearInterval(timer);
         document.removeEventListener('visibilitychange', onVisible);

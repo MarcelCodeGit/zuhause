@@ -6,7 +6,8 @@
 import { store, uuid } from './ui.js';
 
 export class SyncedCollection {
-  constructor({ backend, table, householdId, onError }) {
+  constructor({ backend, table, householdId, onError, live = true }) {
+    this.live = live; // false = nie über Realtime (geheime Tabellen)
     this.backend = backend;
     this.table = table;
     this.householdId = householdId;
@@ -56,7 +57,7 @@ export class SyncedCollection {
   // ---------- Start / Stopp ----------
   async start() {
     this.emit();
-    this.unsubscribe = this.backend.subscribe(
+    if (this.live) this.unsubscribe = this.backend.subscribe(
       this.table, { household_id: this.householdId },
       (type, row, old) => this.applyRemote(type, row, old),
       (status) => {

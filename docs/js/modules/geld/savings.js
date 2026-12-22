@@ -85,7 +85,7 @@ export function savingsView(g) {
     let line = '';
     let tone = '';
     if (st.hasTarget) {
-      if (st.status === 'done') { line = 'Ziel erreicht 🎉'; tone = 'ok'; }
+      if (st.status === 'done') { line = 'Ziel erreicht'; tone = 'ok'; }
       else if (st.status === 'ontrack') { line = `Auf Kurs – nötig sind ${euro(st.need)}/Monat bis ${etaLabel(st.months, today)}.`; tone = 'ok'; }
       else if (st.status === 'behind') { line = `Für ${etaLabel(st.months, today)} fehlen ${euro(Math.ceil(st.need - st.monthly))}/Monat (nötig: ${euro(st.need)}).`; tone = 'warn'; }
       else if (st.status === 'open') line = `Mit ${euro(st.monthly)}/Monat erreicht ca. ${etaLabel(st.eta, today)}.`;
@@ -179,7 +179,7 @@ export function savingsView(g) {
     const targetWrap = h('div', { class: 'row' }, h('label', { class: 'field' }, h('span', { text: 'Zielbetrag (€)' }), targetIn), h('label', { class: 'field' }, h('span', { text: 'Bis wann?' }), dateIn));
     const members = g.ctx.members || [];
     const drawAll = () => {
-      fill(kindSeg, Object.entries(KINDS).map(([id, k]) => h('button', { type: 'button', 'aria-pressed': String(id === kind), text: `${k.emoji} ${k.label}`, onclick: () => {
+      fill(kindSeg, Object.entries(KINDS).map(([id, k]) => h('button', { type: 'button', 'aria-pressed': String(id === kind), text: `${k.label}`, onclick: () => {
         if (!rateIn.dataset.touched) rateIn.value = String(KINDS[id].rate);
         if (emoji === KINDS[kind].emoji) emoji = KINDS[id].emoji;
         kind = id; drawAll();

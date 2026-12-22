@@ -45,7 +45,7 @@ export function taxView(g) {
     const hero = h('section', { class: 'cost-hero tax-hero' },
       h('div', { class: 'ch-top' },
         h('div', {}, h('div', { class: 'ch-label', text: `Absetzbar ${year}` }), h('div', { class: 'ch-big', text: euro(s.total) })),
-        h('button', { class: 'tax-profile', type: 'button', onclick: () => changeProfile() }, h('span', { text: `${P.emoji} ${P.short}` }), icon('edit'))),
+        h('button', { class: 'tax-profile', type: 'button', onclick: () => changeProfile() }, h('span', { text: `${P.short}` }), icon('edit'))),
       employed ? h('div', { class: 'ch-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.min(100, (s.total / s.pausch) * 100)}%` } })) : null,
       h('p', { class: 'ch-msg', text: heroMsg }),
       h('div', { class: 'ch-actions' },
@@ -99,7 +99,7 @@ export function taxView(g) {
   function categorySheet(c) {
     const list = mine().filter((i) => i.year === year && i.category === c.id).sort((a, b) => String(b.day || '').localeCompare(String(a.day || '')));
     const sheet = openSheet({
-      title: `${c.emoji} ${c.label}`,
+      title: `${c.label}`,
       body: [
         explain(c),
         list.length ? h('h4', { class: 'tax-h4', text: `Deine Einträge ${year}` }) : null,
@@ -151,7 +151,7 @@ export function taxView(g) {
     dayIn.addEventListener('input', update);
     update();
     const sheet = openSheet({
-      title: `${c.emoji} ${c.label}`,
+      title: `${c.label}`,
       body: [
         h('details', { class: 'tax-explain-box' }, h('summary', { text: 'Was zählt & wo in WISO?' }), explain(c)),
         h('label', { class: 'field', style: { marginTop: '12px' } }, h('span', { text: 'Bezeichnung' }), titleIn),
@@ -207,7 +207,7 @@ export function taxView(g) {
     const dayIn = h('input', { class: 'input', type: 'date', value: r.day || todayISO(), max: todayISO() });
     const titleIn = h('input', { class: 'input', value: r.merchant || '', maxlength: '120', placeholder: 'Händler / Bezeichnung' });
     const catRow = h('div', { class: 'tax-catpick' });
-    const drawCats = () => fill(catRow, cats.map((c) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(c.id === cat), text: `${c.emoji} ${c.short || c.label}`, onclick: () => { cat = c.id; drawCats(); } })));
+    const drawCats = () => fill(catRow, cats.map((c) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(c.id === cat), text: `${c.short || c.label}`, onclick: () => { cat = c.id; drawCats(); } })));
     drawCats();
     const found = [r.amount != null ? 'Betrag' : null, r.day ? 'Datum' : null, r.merchant ? 'Händler' : null].filter(Boolean);
     const sheet = openSheet({

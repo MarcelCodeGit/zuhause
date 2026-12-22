@@ -54,7 +54,7 @@ class MainActivity : Activity() {
 
     private fun draw() {
         list.removeAllViews()
-        text("Zuhause Sync", 26f)
+        text("Zuhause Schritte", 26f)
         if (message.isNotEmpty()) text(message, 16f)
         if (!api.loggedIn) return drawLogin()
 

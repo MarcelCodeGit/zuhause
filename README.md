@@ -241,7 +241,13 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
 
-**Version 1.12** (Schritte & Kalorien) braucht Schritt 1, 2 und 3. Für automatisches Zählen zusätzlich die Begleit-App (siehe „Zuhause Sync“).
+**Version 2.1** (Blind Date) braucht die ZIP und `schema.sql` (Ergebnis: 24). Sie enthält alles Bisherige, auch 2.0 und 1.13.
+
+**Version 2.0** (neues Design, „Heute“, Dunkelmodus, Zusagen zu zweit, „Ein Topf, zwei Teller“) braucht nur die ZIP und `schema.sql` (Ergebnis: 23). Sie enthält auch 1.13.
+
+**Version 1.13** (Nährwerte vom Foto, eigene Produkte) braucht Schritt 1, 2 und 3.
+
+**Version 1.12** (Schritte & Kalorien) braucht Schritt 1, 2 und 3. Für automatisches Zählen zusätzlich die Begleit-App (siehe „Zuhause Schritte“).
 
 **Version 1.11** (Anschaffungen, Bucket List, Sport, Beleg-Scan) braucht Schritt 1, 2 und 3.
 
@@ -316,7 +322,7 @@ cd worker && DRY_RUN=1 SUPABASE_URL=… SUPABASE_SECRET_KEY=… SERPAPI_KEY=… 
 
 Viel Spaß – und gute Reise! ✈️🏝️
 
-## Zuhause Sync (Android-Begleit-App für Schritte)
+## Zuhause Schritte (Android-Begleit-App für Schritte)
 
 Eine Web-App kann nicht im Hintergrund Schritte zählen. Das übernimmt die kleine App im Ordner `android/`.
 
@@ -331,3 +337,11 @@ Eine Web-App kann nicht im Hintergrund Schritte zählen. Das übernimmt die klei
 **App-Updates:** GitHub signiert jeden Build neu. Für ein Update die alte Version zuerst deinstallieren und danach neu anmelden. Schon übertragene Schritte bleiben erhalten.
 
 **Rechenweg:** Ruheumsatz nach Mifflin-St Jeor × 1,2; Gehen 0,5 kcal und Laufen 1,0 kcal je kg und km (netto); anderer Sport (MET − 1) × kg × Stunden mit Werten aus dem Compendium of Physical Activities 2024. Schätzwerte, keine medizinische Beratung.
+
+## Updates mit einer einzigen Datei
+
+Mit `.github/workflows/update.yml` im Repo genügt es, die `zuhause-update-….zip` **ungeöffnet** in den Hauptordner hochzuladen. GitHub packt sie aus, lässt `docs/config.js` in Ruhe, entfernt lose Dateien im Hauptordner, veröffentlicht die App neu und baut „Zuhause Sync“. Nur Änderungen an `.github/` müssen weiter von Hand eingefügt werden.
+
+## Blind Date
+
+Unter **Wir → Dates → Blind Date** plant eine Person ein Date, die andere sieht nur Tag, Uhrzeit, „Gut zu wissen“ und Hinweise an dem Tag, den ihr dafür festlegt. Aufgelöst wird zur Startzeit, eine Stunde vorher oder per Knopf. Der Plan liegt in einer eigenen Tabelle, die der Server der anderen Person vorher nicht ausliefert. Im gemeinsamen Kalender steht nur „Blind Date“. Notizen bleiben immer privat.

@@ -51,7 +51,7 @@ export default {
           h('div', { class: 'lh-eyebrow', text: 'Dein Wissens-Fahrplan' }),
           h('h2', { text: 'Jede Woche ein Thema – in 30 Minuten.' }),
           h('p', { text: 'AI & Agenten, Data Science und Prozesse & Optimierung im Wechsel. Jede Lektion: verständlich erklärt, mit Übungen, einer Praxisaufgabe und einem Video oder Artikel zum Vertiefen. Karteikarten kommen danach in sinnvollen Abständen wieder, damit es hängen bleibt.' }),
-          h('div', { class: 'lh-tracks' }, Object.values(TRACKS).map((t) => h('span', { class: 'lh-track', style: { '--t': t.color } }, `${t.emoji} ${t.label}`))),
+          h('div', { class: 'lh-tracks' }, Object.values(TRACKS).map((t) => h('span', { class: 'lh-track', style: { '--t': t.color } }, `${t.label}`))),
           h('button', { class: 'btn light', type: 'button', onclick: () => { saveLearn({ start: mondayOf(today) }); toast('Los geht’s – Woche 1 ist offen'); } }, icon('play'), 'Mit Woche 1 starten')),
           roadmapList(done, 1));
         return;
@@ -67,7 +67,7 @@ export default {
       const answered = started ? Object.keys(started.answers || {}).length : 0;
 
       const hero = L ? h('section', { class: 'learn-hero', style: { '--t': T.color } },
-        h('div', { class: 'lh-eyebrow', text: `${cur.behind ? 'Nachholen' : 'Diese Woche'} · Lektion ${L.n} · ${T.emoji} ${T.label}` }),
+        h('div', { class: 'lh-eyebrow', text: `${cur.behind ? 'Nachholen' : 'Diese Woche'} · Lektion ${L.n} · ${T.label}` }),
         h('h2', { text: L.title }),
         h('p', { text: L.teaser }),
         h('div', { class: 'lh-meta' }, h('span', {}, icon('clock'), 'ca. 30 Min.'), started ? h('span', {}, icon('check'), `${answered} Übungen gemacht`) : null),
@@ -75,7 +75,7 @@ export default {
         cur.behind ? h('p', { class: 'lh-note', text: `Noch ${cur.behind} weitere ${cur.behind === 1 ? 'Lektion' : 'Lektionen'} offen – kein Stress, eine nach der anderen.` }) : null)
         : h('section', { class: 'learn-hero done' },
           h('div', { class: 'lh-eyebrow', text: `Woche ${week} · alles erledigt` }),
-          h('h2', { text: cur.next ? 'Stark – diese Woche ist geschafft.' : 'Alle verfügbaren Lektionen erledigt 🎉' }),
+          h('h2', { text: cur.next ? 'Stark – diese Woche ist geschafft.' : 'Alle verfügbaren Lektionen erledigt' }),
           cur.next ? h('p', { text: `Ab Montag: „${cur.next.title}“.` }) : h('p', { text: 'Neue Lektionen kommen mit dem nächsten Update.' }),
           cur.next ? h('button', { class: 'btn light ghosty', type: 'button', onclick: () => openLesson(cur.next.id) }, icon('right'), 'Jetzt schon vorziehen') : null);
 
@@ -93,7 +93,7 @@ export default {
       const push = await getPushState(ctx.config).catch(() => 'unsupported');
       const pushOn = Boolean(mySettings()?.settings?.push?.learn);
       const pushRow = h('label', { class: 'list-row switch-row' },
-        h('span', { class: 'emoji', text: '🔔' }),
+        h('span', { class: 'menu-ic' }, icon('bell')),
         h('span', { class: 'grow' }, h('div', { class: 'title', text: 'Montags erinnern' }), h('div', { class: 'sub', text: 'Push am Montagvormittag mit dem Thema der Woche' })),
         h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: pushOn && push === 'on', onchange: async (e) => {
           const on = e.currentTarget.checked;
@@ -124,7 +124,7 @@ export default {
             const T = TRACKS[l.track];
             const inner = [
               h('span', { class: `lr-n st-${st}`, style: { '--t': T.color }, text: st === 'done' ? '✓' : String(l.n) }),
-              h('span', { class: 'grow' }, h('div', { class: 'title', text: l.title }), h('div', { class: 'sub', text: `${T.emoji} ${T.short} · ${st === 'soon' ? 'in Vorbereitung' : st === 'done' ? `erledigt${rowOf(l.id)?.score != null ? ` · ${rowOf(l.id).score} %` : ''}` : st === 'started' ? 'angefangen' : l.n === week ? 'diese Woche' : l.teaser}` })),
+              h('span', { class: 'grow' }, h('div', { class: 'title', text: l.title }), h('div', { class: 'sub', text: `${T.short} · ${st === 'soon' ? 'in Vorbereitung' : st === 'done' ? `erledigt${rowOf(l.id)?.score != null ? ` · ${rowOf(l.id).score} %` : ''}` : st === 'started' ? 'angefangen' : l.n === week ? 'diese Woche' : l.teaser}` })),
               ready ? icon('right') : null,
             ];
             return ready ? h('button', { class: `list-row lr-item st-${st}`, type: 'button', onclick: () => openLesson(l.id) }, inner) : h('div', { class: 'list-row lr-item st-soon' }, inner);
@@ -170,7 +170,7 @@ export default {
         bar,
         h('article', { class: 'lesson', style: { '--t': T.color } },
           h('header', { class: 'lesson-head' },
-            h('div', { class: 'lh-eyebrow', text: `${T.emoji} ${T.label} · Woche ${meta.n} · ca. ${L.minutes || 30} Min.` }),
+            h('div', { class: 'lh-eyebrow', text: `${T.label} · Woche ${meta.n} · ca. ${L.minutes || 30} Min.` }),
             h('h2', { text: meta.title }),
             h('p', { class: 'lesson-lead', text: L.lead || meta.teaser }),
             L.goals?.length ? h('div', { class: 'lesson-goals' }, h('div', { class: 'lb-ct', text: 'Danach kannst du …' }), h('ul', {}, L.goals.map((g) => h('li', { text: g })))) : null),
@@ -235,7 +235,7 @@ export default {
       };
       fill(body,
         h('div', { class: 'lesson-progress' }, h('i', { style: { width: `${(v.i / v.queue.length) * 100}%` } })),
-        h('p', { class: 'hint', text: `Karte ${v.i + 1} von ${v.queue.length} · ${T.emoji} ${meta.title}` }),
+        h('p', { class: 'hint', text: `Karte ${v.i + 1} von ${v.queue.length} · ${meta.title}` }),
         h('button', { class: `review-card${v.flipped ? ' open' : ''}`, type: 'button', style: { '--t': T.color }, onclick: () => { v.flipped = true; drawReview(); } },
           h('span', { class: 'lbf-side', text: v.flipped ? 'Frage' : 'Frage – erst selbst überlegen, dann antippen' }),
           h('span', { class: 'rc-front', text: card[0] }),

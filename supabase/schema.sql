@@ -265,7 +265,7 @@ end $$;
 -- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
 create or replace function public.schema_version()
 returns int language sql immutable set search_path = ''
-as $$ select 21 $$;
+as $$ select 24 $$;
 
 create or replace function public.bump_api_usage(p_month text, p_n int default 1)
 returns int
@@ -994,3 +994,178 @@ begin
     alter publication supabase_realtime add table public.activity_days;
   end if;
 end $$;
+
+-- =====================================================================
+-- 13. Eigene Produkte mit Nährwerten je 100 g/ml (Version 1.13) – für den ganzen Haushalt
+--     aliases: Zutaten in Rezepten, für die diese Werte statt des Durchschnitts gelten
+-- =====================================================================
+create table if not exists public.food_items (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  name          text not null check (char_length(name) between 1 and 120),
+  brand         text not null default '' check (char_length(brand) <= 60),
+  barcode       text check (barcode is null or barcode ~ '^[0-9]{8,14}$'),
+  aliases       text[] not null default '{}' check (cardinality(aliases) <= 20),
+  kcal          numeric not null check (kcal between 0 and 950),
+  protein       numeric not null default 0 check (protein between 0 and 100),
+  carbs         numeric not null default 0 check (carbs between 0 and 100),
+  fat           numeric not null default 0 check (fat between 0 and 100),
+  fiber         numeric not null default 0 check (fiber between 0 and 100),
+  sugar         numeric check (sugar is null or sugar between 0 and 100),
+  salt          numeric check (salt is null or salt between 0 and 100),
+  piece_g       numeric check (piece_g is null or (piece_g > 0 and piece_g <= 5000)),
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists food_items_household_idx on public.food_items(household_id);
+alter table public.food_items enable row level security;
+drop trigger if exists food_items_touch on public.food_items;
+create trigger food_items_touch before update on public.food_items for each row execute function public.touch_updated_at();
+drop policy if exists food_items_all on public.food_items;
+create policy food_items_all on public.food_items for all to authenticated
+  using (public.is_member(household_id)) with check (public.is_member(household_id));
+grant select, insert, update, delete on public.food_items to authenticated;
+grant all on public.food_items to service_role;
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'food_items') then
+    alter publication supabase_realtime add table public.food_items;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 14. „Heute“ (Version 2.0): Müll abhaken, gemeinsam zusagen
+-- =====================================================================
+alter table public.calendar_events add column if not exists done boolean not null default false;
+
+-- Vorschläge („Eislaufen am Samstag?“). votes = { "<user_id>": "yes" | "no" }
+create table if not exists public.proposals (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  title         text not null check (char_length(title) between 1 and 120),
+  day           date not null,
+  time          text check (time is null or time ~ '^[0-2][0-9]:[0-5][0-9]$'),
+  votes         jsonb not null default '{}' check (jsonb_typeof(votes) = 'object' and pg_column_size(votes) < 4000),
+  status        text not null default 'open' check (status in ('open', 'yes', 'no')),
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists proposals_household_idx on public.proposals(household_id, day);
+alter table public.proposals enable row level security;
+drop trigger if exists proposals_touch on public.proposals;
+create trigger proposals_touch before update on public.proposals for each row execute function public.touch_updated_at();
+drop policy if exists proposals_all on public.proposals;
+create policy proposals_all on public.proposals for all to authenticated
+  using (public.is_member(household_id)) with check (public.is_member(household_id));
+grant select, insert, update, delete on public.proposals to authenticated;
+grant all on public.proposals to service_role;
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'proposals') then
+    alter publication supabase_realtime add table public.proposals;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 15. Blind Date (Version 2.1)
+--     blind_dates   = was beide sehen (Tag, Uhrzeit, Tipp). Ändern darf nur, wer es geplant hat.
+--     blind_secrets = der Plan. Für andere erst lesbar, wenn aufgelöst wurde.
+--     blind_notes   = private Notizen, nie für andere lesbar.
+--     blind_hints   = Hinweise. Für andere erst ab ihrem Tag lesbar.
+--     Die beiden geheimen Tabellen sind absichtlich NICHT in supabase_realtime.
+-- =====================================================================
+create table if not exists public.blind_dates (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  created_by    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day           date not null,
+  time          text check (time is null or time ~ '^[0-2][0-9]:[0-5][0-9]$'),
+  tip           text not null default '' check (char_length(tip) <= 120),
+  reveal_at     timestamptz,
+  revealed      boolean not null default false,
+  hints_total   int not null default 0 check (hints_total between 0 and 5),
+  event_id      uuid,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create table if not exists public.blind_secrets (
+  id            uuid primary key, -- dieselbe id wie in blind_dates
+  household_id  uuid not null references public.households(id) on delete cascade,
+  created_by    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title         text not null check (char_length(title) between 1 and 120),
+  place         text not null default '' check (char_length(place) <= 160),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create table if not exists public.blind_hints (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  blind_id      uuid not null,
+  created_by    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  text          text not null check (char_length(text) between 1 and 160),
+  show_on       date not null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists blind_dates_household_idx on public.blind_dates(household_id, day);
+create index if not exists blind_hints_blind_idx on public.blind_hints(blind_id);
+
+create or replace function public.blind_is_open(p_id uuid, p_owner uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.blind_dates b where b.id = p_id and b.created_by = p_owner
+                 and public.is_member(b.household_id) and (b.revealed or b.reveal_at <= now()));
+$$;
+revoke all on function public.blind_is_open(uuid, uuid) from public, anon;
+grant execute on function public.blind_is_open(uuid, uuid) to authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['blind_dates', 'blind_secrets', 'blind_hints'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+    execute format('create trigger %I before update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('grant all on public.%I to service_role', t);
+    execute format('drop policy if exists %I on public.%I', t || '_insert', t);
+    execute format('create policy %I on public.%I for insert to authenticated with check (created_by = auth.uid() and public.is_member(household_id))', t || '_insert', t);
+    execute format('drop policy if exists %I on public.%I', t || '_update', t);
+    execute format('create policy %I on public.%I for update to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid() and public.is_member(household_id))', t || '_update', t);
+    execute format('drop policy if exists %I on public.%I', t || '_delete', t);
+    execute format('create policy %I on public.%I for delete to authenticated using (created_by = auth.uid())', t || '_delete', t);
+  end loop;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'blind_dates') then
+    alter publication supabase_realtime add table public.blind_dates;
+  end if;
+end $$;
+drop policy if exists blind_dates_select on public.blind_dates;
+create policy blind_dates_select on public.blind_dates for select to authenticated using (public.is_member(household_id));
+drop policy if exists blind_secrets_select on public.blind_secrets;
+create policy blind_secrets_select on public.blind_secrets for select to authenticated
+  using (created_by = auth.uid() or (public.is_member(household_id) and public.blind_is_open(id, created_by)));
+drop policy if exists blind_hints_select on public.blind_hints;
+create policy blind_hints_select on public.blind_hints for select to authenticated
+  using (created_by = auth.uid() or (public.is_member(household_id) and (show_on <= (now() at time zone 'Europe/Berlin')::date or public.blind_is_open(blind_id, created_by))));
+
+-- Notizen der planenden Person: immer nur für sie
+create table if not exists public.blind_notes (
+  id            uuid primary key,
+  household_id  uuid not null references public.households(id) on delete cascade,
+  created_by    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  notes         text not null default '' check (char_length(notes) <= 500),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+alter table public.blind_notes enable row level security;
+drop trigger if exists blind_notes_touch on public.blind_notes;
+create trigger blind_notes_touch before update on public.blind_notes for each row execute function public.touch_updated_at();
+drop policy if exists blind_notes_own on public.blind_notes;
+create policy blind_notes_own on public.blind_notes for all to authenticated
+  using (created_by = auth.uid()) with check (created_by = auth.uid() and public.is_member(household_id));
+grant select, insert, update, delete on public.blind_notes to authenticated;
+grant all on public.blind_notes to service_role;

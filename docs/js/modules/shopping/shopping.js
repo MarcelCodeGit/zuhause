@@ -1,14 +1,14 @@
 // Einkaufsliste: Kacheln mit Bild, sortiert nach dem Weg durch den Laden.
 // Antippen = gekauft · nochmal antippen (unten) = wieder auf die Liste · lange drücken = bearbeiten
 // Dazu: mehrere auf einmal (Rezept einfügen), Spracheingabe, Einkaufsmodus, „Oft gekauft“, Liste teilen.
-import { h, icon, toast, openSheet, confirmDialog, store, debounce } from '../../ui.js';
-import { SyncedCollection } from '../../sync.js';
+import { h, icon, toast, openSheet, confirmDialog, store, debounce, todayISO } from '../../ui.js';
 import {
   CATEGORIES, CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, emojiChoices, orderedCategories, capitalize,
 } from './catalog.js';
 import { splitText, splitSpeech, previewEntries, speechSupported, listen } from './bulk.js';
 import { learnOrder, createWakeLock, listAsText, shareText } from './trip.js';
 import { STARTER_TEMPLATES } from './templates.js';
+import { parsedIngredients } from '../kitchen/common.js';
 import { switcher } from '../anschaffungen/anschaffungen.js';
 
 const RECENT_LIMIT = 30;
@@ -20,10 +20,12 @@ export default {
   async mount(root, ctx) {
     const hid = ctx.household.id;
     const me = ctx.user.id;
-    const onError = (e) => ctx.reportError(e);
-    const lists = new SyncedCollection({ backend: ctx.backend, table: 'shopping_lists', householdId: hid, onError });
-    const items = new SyncedCollection({ backend: ctx.backend, table: 'shopping_items', householdId: hid, onError });
-    const overrides = new SyncedCollection({ backend: ctx.backend, table: 'catalog_overrides', householdId: hid, onError });
+    // Gemeinsam mit „Heute“ genutzt
+    const lists = ctx.collection('shopping_lists');
+    const items = ctx.collection('shopping_items');
+    const overrides = ctx.collection('catalog_overrides');
+    const plan = ctx.collection('meal_plan');
+    const recipes = ctx.collection('recipes');
     // Gemeinsam mit der Küche genutzt
     const pantry = ctx.collection('pantry_items');
     const templates = ctx.collection('shopping_templates');
@@ -41,6 +43,7 @@ export default {
     let seenAt = 0;
     let stopListening = null;
     const wake = createWakeLock();
+    const skipped = new Set(); // im Laden zurückgestellt
 
     // ---------- Aufbau ----------
     const listEmoji = h('span', { class: 'emoji' });
@@ -55,7 +58,6 @@ export default {
     const header = h('header', { class: 'mod-head' },
       h('div', { class: 'grow' }, listBtn),
       syncNote,
-      tripBtn,
       h('button', { class: 'icon-btn filled', type: 'button', 'aria-label': 'Weitere Funktionen', title: 'Weitere Funktionen', onclick: openMenu }, icon('dots')));
 
     const input = h('input', {
@@ -70,7 +72,9 @@ export default {
     const searchForm = h('form', { class: 'search', role: 'search', onsubmit: (e) => { e.preventDefault(); addFromInput(); } },
       icon('search'), input, clearBtn, micBtn);
     const content = h('div', { class: 'shop-content' });
-    root.append(header, switcher(ctx, 'alltag'), searchForm, content);
+    const tabsRow = switcher(ctx, 'alltag');
+    tabsRow.append(tripBtn);
+    root.append(header, tabsRow, searchForm, content);
 
     const syncInputButtons = () => { clearBtn.hidden = !query; if (micBtn) micBtn.hidden = Boolean(query); };
     input.addEventListener('input', () => { query = input.value; syncInputButtons(); render(); });
@@ -379,7 +383,7 @@ export default {
         h('span', { class: 'grow' }, h('div', { class: 'title', text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
         icon('right'));
       const sheet = openSheet({
-        title: `${list.emoji} ${list.name}`,
+        title: `${list.name}`,
         body: h('div', { class: 'list' },
           row('paste', 'Mehrere auf einmal', 'Zutaten aus einem Rezept oder eine Liste einfügen', () => openBulk('')),
           row('list', 'Vorlagen', 'Grillabend, Raclette … mit einem Tipp auf die Liste', openTemplates),
@@ -470,7 +474,7 @@ export default {
       const ownNames = new Set(own.map((t) => norm(t.name)));
       const starters = STARTER_TEMPLATES.filter((t) => !ownNames.has(norm(t.name)));
       const card = (tpl, isOwn) => h('div', { class: 'list-row' },
-        h('button', { class: 'grow tpl-main', type: 'button', onclick: () => { sheet.close(); openBulk(templateText(tpl), { title: `${tpl.emoji} ${tpl.name}`, source: `${tpl.name}: ` }); } },
+        h('button', { class: 'grow tpl-main', type: 'button', onclick: () => { sheet.close(); openBulk(templateText(tpl), { title: `${tpl.name}`, source: `${tpl.name}: ` }); } },
           h('span', { class: 'emoji', text: tpl.emoji }),
           h('span', { class: 'grow' }, h('div', { class: 'title', text: tpl.name }), h('div', { class: 'sub', text: `${tpl.items.length} Artikel${isOwn ? '' : ' · Vorschlag'}` }))),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${tpl.name} bearbeiten`, onclick: () => { sheet.close(); editTemplate(isOwn ? tpl : { ...tpl, id: null }); } }, icon('edit')));
@@ -748,13 +752,25 @@ export default {
     }
 
     // ---------- Anzeige ----------
+    // Zutaten des heutigen Abendessens bekommen den Lichtpunkt
+    function tonightKeys() {
+      const out = new Set();
+      for (const e of plan.all()) {
+        if (e.day !== todayISO() || !e.recipe_id) continue;
+        for (const i of parsedIngredients(recipes.get(e.recipe_id))) out.add(norm(i.name));
+      }
+      return out;
+    }
+    let tonight = new Set();
+
     function tile(item, kind) {
       const who = kind === 'active' ? whoOf(item) : null;
+      const isTonight = kind === 'active' && tonight.has(norm(item.name));
       const fresh = kind === 'active' && isNew(item);
       const count = kind === 'recent' && recentMode === 'often' && item.buy_count > 1 ? `${item.buy_count}× gekauft` : '';
       return h('button', {
-        class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}`, type: 'button', dataset: { id: item.id, kind, cat: item.category || 'sonstiges' },
-        'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}`,
+        class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}${isTonight ? ' tonight' : ''}`, type: 'button', dataset: { id: item.id, kind, cat: item.category || 'sonstiges' },
+        'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}${isTonight ? ', für heute' : ''}`,
         title: kind === 'active' ? 'Antippen = gekauft · lange drücken = bearbeiten' : 'Antippen = wieder auf die Liste',
       },
       who ? h('span', { class: 't-who', 'aria-hidden': 'true', text: who.initial }) : fresh ? h('span', { class: 't-new', 'aria-hidden': 'true' }) : null,
@@ -780,7 +796,7 @@ export default {
       suggestions.push(...results);
       const onList = new Map(all.filter((i) => !i.checked).map((i) => [norm(i.name), i]));
       content.replaceChildren(
-        h('div', { class: 'tiles', style: { marginTop: '10px' } }, suggestions.map((s, idx) => {
+        h('div', { class: 'tiles chips', style: { marginTop: '10px' } }, suggestions.map((s, idx) => {
           const there = onList.get(s.key);
           return h('button', {
             class: `tile suggest${s.isNew ? ' new-item' : ''}${there ? ' on-list' : ''}`, type: 'button',
@@ -832,6 +848,7 @@ export default {
       const all = list ? listItems(list.id) : [];
       const active = all.filter((i) => !i.checked);
       ctx.setBadge('einkauf', active.length);
+      window.ZuhauseTheme?.force(visible && shopping && window.ZuhauseTheme.get().shopLight ? 'light' : null);
       if (!visible) return;
       if (list && seenFor !== list.id) loadSeen(list.id);
       if (!list) {
@@ -850,17 +867,31 @@ export default {
           h('span', { text: shopping ? 'Alles im Wagen – ab zur Kasse!' : 'Oben eintippen, was ihr braucht.' }),
           shopping ? h('button', { class: 'btn', type: 'button', style: { marginTop: '10px' }, onclick: () => endTrip() }, icon('check'), 'Einkauf beenden') : null));
       } else {
+        tonight = tonightKeys();
         const groups = new Map();
         for (const it of active) {
           const cat = CATEGORY_BY_ID[it.category] ? it.category : 'sonstiges';
           if (!groups.has(cat)) groups.set(cat, []);
           groups.get(cat).push(it);
         }
+        const cards = [];
+        const order = [];
         for (const catId of orderedCategories(list.category_order)) {
           const group = groups.get(catId);
           if (!group) continue;
-          parts.push(catTitle(catId), h('div', { class: 'tiles' }, group.sort(byName).map((i) => tile(i, 'active'))));
+          order.push(...group.sort(byName));
+          cards.push(catTitle(catId), h('div', { class: 'tiles' }, group.map((i) => tile(i, 'active'))));
         }
+        // Im Laden: der nächste Artikel groß, ein Knopf für den Daumen
+        if (shopping) {
+          const now = order.find((i) => !skipped.has(i.id)) || order[0];
+          parts.push(h('div', { class: 'now' },
+            h('div', { class: 'now-item' }, h('span', { class: 'hint', text: (CATEGORY_BY_ID[now.category] || CATEGORY_BY_ID.sonstiges).name }), h('strong', { text: now.name }), now.spec ? h('span', { class: 'q', text: now.spec }) : null),
+            h('button', { class: 'now-btn', type: 'button', onclick: () => { skipped.delete(now.id); checkItem(now.id); } }, 'Im Wagen'),
+            order.length > 1 ? h('button', { class: 'now-skip', type: 'button', onclick: () => { if (skipped.size >= order.length - 1) skipped.clear(); skipped.add(now.id); render(); } }, 'Später oder gibt es nicht') : null));
+        }
+        parts.push(h('div', { class: 'shop-card' }, cards));
+        if (order.some((i) => tonight.has(norm(i.name)))) parts.push(h('p', { class: 'tonight-hint', text: 'für heute' }));
       }
       const often = recentMode === 'often';
       const recent = all.filter((i) => i.checked)
@@ -877,7 +908,7 @@ export default {
             h('span', { class: 'emoji', text: often ? '⭐' : '🕘' }),
             h('span', { class: 'grow', text: often ? 'Oft gekauft' : 'Zuletzt gekauft' }),
             h('span', { class: 'seg-mini', role: 'group', 'aria-label': 'Sortierung' }, modeBtn('recent', 'Zuletzt'), modeBtn('often', 'Oft'))),
-          h('div', { class: 'tiles' }, recent.map((i) => tile(i, 'recent'))),
+          h('div', { class: 'tiles chips' }, recent.map((i) => tile(i, 'recent'))),
           h('button', { class: 'btn ghost small', type: 'button', style: { marginTop: '12px' }, text: 'Zuletzt gekauft leeren', onclick: clearRecent }));
       }
       content.replaceChildren(...parts.filter(Boolean));
@@ -885,14 +916,14 @@ export default {
     }
 
     // ---------- Start ----------
-    for (const c of [lists, items, overrides]) c.subscribe(render);
+    const unsubs = [lists, items, overrides, plan, recipes].map((c) => c.subscribe(render));
     window.addEventListener('online', render);
     window.addEventListener('offline', render);
     const onVisibility = () => { if (document.visibilityState === 'hidden' && visible) markSeen(); };
     document.addEventListener('visibilitychange', onVisibility);
     const timer = setInterval(() => { if (visible && (trip || currentList()?.shopper_name)) render(); }, 60000);
     render();
-    await Promise.all([lists.start(), items.start(), overrides.start()]);
+    await Promise.all(['shopping_lists', 'shopping_items', 'catalog_overrides'].map((t) => ctx.collectionReady(t)));
     if (lists.serverLoaded && activeLists().length === 0) {
       lists.insert({ name: 'Einkauf', emoji: '🛒', position: 0, category_order: [], learn_order: true, deleted: false });
     }
@@ -903,13 +934,13 @@ export default {
 
     return {
       show(params) { visible = true; loadSeen(currentList()?.id); render(); takeHandoff(params); },
-      hide() { markSeen(); visible = false; stopListening?.(); },
+      hide() { markSeen(); visible = false; window.ZuhauseTheme?.force(null); stopListening?.(); },
       destroy() {
         markSeen();
         stopListening?.();
         wake.destroy();
         clearInterval(timer);
-        for (const c of [lists, items, overrides]) c.stop();
+        unsubs.forEach((u) => u());
         window.removeEventListener('online', render);
         window.removeEventListener('offline', render);
         document.removeEventListener('visibilitychange', onVisibility);

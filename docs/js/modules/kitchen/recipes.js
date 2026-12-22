@@ -2,7 +2,9 @@
 import { h, icon, toast, openSheet, confirmDialog, todayISO, fill } from '../../ui.js';
 import { norm } from '../shopping/catalog.js';
 import { scaleIngredient } from './ingredients.js';
-import { BLS_SOURCE, foodsLoaded } from './foods.js';
+import { BLS_SOURCE, foodsLoaded, ownFoodFor } from './foods.js';
+import { openIngredient } from './products.js';
+import { openPlates } from './plates.js';
 import {
   SLOTS, parsedIngredients, nutritionOf, badgesOf, recipeEmoji, proteinPer100, dayLabel, addDaysISO,
 } from './common.js';
@@ -106,9 +108,10 @@ export function openRecipe(k, id, { servings: startServings } = {}) {
       h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); toShoppingFor(k, k.recipes.get(id), servings); } }, icon('cart'), 'Einkaufen'),
     ],
   });
+  const unsubOwn = k.own.subscribe(() => setTimeout(() => { if (sheet.el.open) draw(); }, 0));
   const unsub = k.recipes.subscribe(() => { if (k.recipes.get(id)) draw(); else sheet.close(); });
   const closeOrig = sheet.close;
-  sheet.el.addEventListener('close', () => unsub?.());
+  sheet.el.addEventListener('close', () => { unsub?.(); unsubOwn?.(); });
 
   function draw() {
     const r = k.recipes.get(id);
@@ -138,8 +141,10 @@ export function openRecipe(k, id, { servings: startServings } = {}) {
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Weitere Aktionen', onclick: () => moreMenu(r) }, icon('dots'))),
       h('h3', { class: 'section-title', text: 'Zutaten' }),
       stepper,
+      h('p', { class: 'hint ing-hint', text: 'Tippt auf eine Zutat, um ihre Nährwerte vom Foto zu übernehmen.' }),
       h('ul', { class: 'ing-list' }, ings.map((ing) => h('li', { class: inPantry.has(norm(ing.name)) ? 'have' : '' },
-        h('span', { class: 'grow', text: scaleIngredient(ing, factor) }),
+        h('button', { class: 'ing-btn grow', type: 'button', 'aria-label': `${ing.name}: Nährwerte`, onclick: () => openIngredient(k, ing) }, scaleIngredient(ing, factor)),
+        ownFoodFor(ing.name) ? h('span', { class: 'pill ok', text: 'eigene Werte' }) : null,
         inPantry.has(norm(ing.name)) ? h('span', { class: 'pill', text: 'im Vorrat' }) : null))),
       r.steps?.length ? [h('h3', { class: 'section-title', text: 'Zubereitung' }),
         h('ol', { class: 'step-list' }, r.steps.map((s) => h('li', { text: s })))] : null,
@@ -148,9 +153,10 @@ export function openRecipe(k, id, { servings: startServings } = {}) {
       n ? h('p', { class: 'hint', style: { marginTop: '8px' } },
         density != null ? `${density} g Eiweiß pro 100 kcal${density >= 8 ? ' – sehr gut' : density >= 5 ? ' – gut' : ''}. ` : '',
         n.coverage < 100 ? `Geschätzt aus ${n.coverage} % der Zutaten. ` : 'Geschätzt. ',
-        h('button', { class: 'link-btn', type: 'button', text: 'Zuordnung ansehen', onclick: () => showParts(n) })) : null,
+        h('button', { class: 'link-btn', type: 'button', text: 'Zuordnung ansehen', onclick: () => showParts(k, n) })) : null,
       h('div', { class: 'row', style: { marginTop: '14px' } },
-        h('button', { class: 'btn secondary', type: 'button', onclick: () => { k.logRecipe(r, 1); } }, icon('check'), 'Heute gegessen'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => openPlates(k, r, servings) }, icon('pot'), 'Zwei Teller'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => { k.logRecipe(r, 1); } }, icon('check'), 'Gegessen'),
         src ? h('a', { class: 'btn secondary', href: src, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Original') : null),
     );
   }
@@ -172,13 +178,13 @@ export function openRecipe(k, id, { servings: startServings } = {}) {
   draw();
 }
 
-function showParts(n) {
-  openSheet({
+function showParts(k, n) {
+  const sheet = openSheet({
     title: 'So wurde gerechnet',
     body: [
-      h('p', { class: 'hint', style: { marginTop: 0 }, text: 'Jede Zutat wird einem Lebensmittel aus dem Bundeslebensmittelschlüssel zugeordnet. Gewürze und Wasser zählen nicht.' }),
-      h('div', { class: 'list' }, n.parts.map((p) => h('div', { class: 'list-row' },
-        h('span', { class: 'grow' }, h('div', { class: 'title', text: p.name }), h('div', { class: 'sub', text: p.food ? `→ ${p.food}` : '→ nicht gefunden' })),
+      h('p', { class: 'hint', style: { marginTop: 0 }, text: 'Jede Zutat wird einem Lebensmittel aus dem Bundeslebensmittelschlüssel zugeordnet. Eure eigenen Produkte haben Vorrang. Gewürze und Wasser zählen nicht. Zum Ändern antippen.' }),
+      h('div', { class: 'list' }, n.parts.map((p) => h('button', { class: 'list-row', type: 'button', onclick: () => { sheet.close(); openIngredient(k, { name: p.name }); } },
+        h('span', { class: 'grow' }, h('div', { class: 'title', text: p.name }), h('div', { class: 'sub', text: p.food ? `→ ${p.food}${p.own ? ' (eigene Werte)' : ''}` : '→ nicht gefunden' })),
         h('span', { class: 'hint', text: p.grams ? `${p.grams} g` : '–' })))),
       h('p', { class: 'hint', text: `Quelle: ${BLS_SOURCE}. Karlsruhe.` }),
     ],
@@ -202,7 +208,7 @@ export function toShoppingFor(k, r, servings) {
   if (!r) return;
   const factor = servings / (r.servings || 1);
   const lines = parsedIngredients(r).map((i) => scaleIngredient(i, factor));
-  k.toShopping(lines, { title: `🛒 ${r.title}`, source: `${r.title}: ` });
+  k.toShopping(lines, { title: `${r.title}`, source: `${r.title}: ` });
 }
 
 // ---------- In den Plan ----------

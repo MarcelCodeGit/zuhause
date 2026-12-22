@@ -284,7 +284,7 @@ export function calendarView(w) {
         box.addEventListener('change', () => { r.on = box.checked; upd(); row.classList.toggle('off', !r.on); });
         const sel = h('select', { class: 'input ocr-type', 'aria-label': 'Müllart' },
           h('option', { value: '', text: '– Art wählen –' }),
-          WASTE_ORDER.map((x) => h('option', { value: x, text: `${WASTE[x].emoji} ${WASTE[x].label}`, selected: r.waste === x })));
+          WASTE_ORDER.map((x) => h('option', { value: x, text: `${WASTE[x].label}`, selected: r.waste === x })));
         sel.addEventListener('change', () => { r.waste = sel.value || null; if (r.waste) { r.on = true; box.checked = true; row.classList.remove('off'); } upd(); });
         const row = h('label', { class: `bulk-row${r.on ? '' : ' off'}`, dataset: { i: String(i) } }, box,
           h('span', { class: 'grow' }, h('span', { class: 'b-name', text: dateOf(r.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) }),
@@ -311,7 +311,7 @@ export function calendarView(w) {
             const on = !all.every((r) => r.on);
             all.forEach((r) => { r.on = on && !r.dup; });
             draw();
-          } }, `${WASTE[x].emoji} ${WASTE[x].short} an/aus`))),
+          } }, `${WASTE[x].short} an/aus`))),
         list,
       ],
       footer: [h('button', { class: 'btn secondary', type: 'button', text: 'Abbrechen', onclick: () => sheet.close() }), btn],
@@ -351,7 +351,7 @@ export function calendarView(w) {
         push !== 'enabled' && !demo ? h('div', { class: 'banner warn', style: { margin: '0 0 14px' } }, h('span', { text: push === 'off' ? 'Auf diesem Gerät sind Benachrichtigungen noch aus.' : 'Dieses Gerät kann (noch) keine Push-Nachrichten – auf dem iPhone die App erst zum Home-Bildschirm hinzufügen.' }),
           push === 'off' ? h('button', { class: 'btn small', type: 'button', text: 'Einschalten', onclick: async (e) => {
             e.currentTarget.disabled = true;
-            try { await enablePush(w.ctx.backend, w.ctx.household, w.ctx.config); toast('Benachrichtigungen sind an 🔔'); e.currentTarget.closest('.banner').remove(); } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
+            try { await enablePush(w.ctx.backend, w.ctx.household, w.ctx.config); toast('Benachrichtigungen sind an'); e.currentTarget.closest('.banner').remove(); } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
           } }) : null) : null,
         h('div', { class: 'list' }, switches),
         h('div', { class: 'section-title', text: 'Termine' }),

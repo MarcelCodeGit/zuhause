@@ -82,7 +82,7 @@ export function sportView(w) {
     const kw = isoWeekNo(today);
     const msg = met ? 'Woche geschafft – stark! 💪'
       : missing.length ? `Noch offen: ${missing.map(([n, k]) => `${n === 'Du' ? 'du' : n} ${k}×`).join(', ')}${sum.together < (g.together || 0) ? ` · ${g.together - sum.together}× zusammen` : ''}`
-        : `Noch ${g.together - sum.together}× zusammen trainieren 💞`;
+        : `Noch ${g.together - sum.together}× zusammen trainieren`;
 
     fill(el,
       h('section', { class: `sport-hero${met ? ' met' : ''}` },
@@ -98,7 +98,7 @@ export function sportView(w) {
             h('div', { class: 'sh-num', text: `${p.n}/${goal}${p.min ? ` · ${fmtMin(p.min)}` : ''}${p.km ? ` · ${fmtKm(p.km)}` : ''}` }));
         })),
         h('div', { class: 'sh-foot' },
-          (g.together || 0) > 0 ? h('span', { class: 'sh-chip', text: `💞 zusammen ${sum.together}/${g.together}` }) : null,
+          (g.together || 0) > 0 ? h('span', { class: 'sh-chip', text: `zusammen ${sum.together}/${g.together}` }) : null,
           st ? h('span', { class: 'sh-chip', text: `🔥 ${st} ${st === 1 ? 'Woche' : 'Wochen'} in Folge` }) : null)),
       stepsCard(today),
       h('h3', { class: 'section-title', text: 'Eintragen' }),
@@ -129,7 +129,7 @@ export function sportView(w) {
     const fixed = w.mySettings()?.settings?.goals?.kcal || 2000;
     return h('section', { class: 'card steps-card' },
       h('div', { class: 'stc-top' },
-        h('div', {}, h('div', { class: 'stc-l', text: '👟 Schritte heute' }), h('div', { class: 'stc-big', text: de(steps) }),
+        h('div', {}, h('div', { class: 'stc-l', text: 'Schritte heute' }), h('div', { class: 'stc-big', text: de(steps) }),
           h('div', { class: 'hint', text: [`Ziel ${de(goal)}`, ready ? `${fmtKm(stepsToKm(steps, body))}` : '', ready ? `${de(act.walk)} kcal` : '', ready && act.sport ? `Sport ${de(act.sport)} kcal` : ''].filter(Boolean).join(' · ') })),
         h('button', { class: 'btn secondary small', type: 'button', onclick: () => openSteps({ coll: w.steps, me: w.me, day: today, row }) }, icon('edit'), 'Eintragen')),
       h('div', { class: 'gc-bar' }, h('span', { style: { width: `${Math.min(100, (steps / goal) * 100)}%` } })),
@@ -206,7 +206,7 @@ export function sportView(w) {
     togIn.addEventListener('change', () => { together = togIn.checked; });
     dayIn.addEventListener('change', () => { day = dayIn.value || todayISO(); drawP(); });
     const drawP = () => {
-      fill(typeRow, Object.entries(SPORTS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === type), text: `${v.emoji} ${v.label}`, onclick: () => { type = k; drawP(); } })));
+      fill(typeRow, Object.entries(SPORTS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === type), text: `${v.label}`, onclick: () => { type = k; drawP(); } })));
       fill(dayRow, [[0, 'Heute'], [-1, 'Gestern'], [-2, 'Vorgestern']].map(([d, l]) => { const iso = addDays(todayISO(), d); return h('button', { type: 'button', 'aria-pressed': String(iso === day), text: l, onclick: () => { day = iso; dayIn.value = iso; drawP(); } }); }));
       fill(minRow, [30, 45, 60, 90].map((m) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(Number(minIn.value) === m), text: `${m} Min.`, onclick: () => { minIn.value = String(m); drawP(); } })));
       kmField.hidden = !SPORTS[type]?.km;
@@ -237,7 +237,7 @@ export function sportView(w) {
           if (!it) {
             const sum = weekSummary(coll.all(), members().map((m) => m.id), mondayOf(todayISO()));
             const mine = sum.per[w.me]?.n || 0;
-            toast(mine === goalOf(w.me) ? `${SPORTS[type].emoji} Dein Wochenziel ist erreicht! 🎉` : `${SPORTS[type].emoji} Eingetragen – ${mine}/${goalOf(w.me)} diese Woche`);
+            toast(mine === goalOf(w.me) ? `${SPORTS[type].emoji} Dein Wochenziel ist erreicht!` : `${SPORTS[type].emoji} Eingetragen – ${mine}/${goalOf(w.me)} diese Woche`);
           }
         } }),
       ],

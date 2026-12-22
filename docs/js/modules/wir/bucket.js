@@ -59,14 +59,14 @@ export function bucketView(w) {
     return h('article', { class: 'bucket-card' },
       h('button', { class: 'bc-head', type: 'button', onclick: () => edit(b) },
         h('span', { class: 'bc-emoji', text: b.emoji || cat.emoji }),
-        h('span', { class: 'grow' }, h('div', { class: 'bc-title', text: b.title }), h('div', { class: 'bc-sub', text: [`${cat.emoji} ${cat.label}`, b.target_year ? `Ziel: ${b.target_year}` : 'irgendwann'].join(' · ') }))),
+        h('span', { class: 'grow' }, h('div', { class: 'bc-title', text: b.title }), h('div', { class: 'bc-sub', text: [`${cat.label}`, b.target_year ? `Ziel: ${b.target_year}` : 'irgendwann'].join(' · ') }))),
       b.description ? h('p', { class: 'bc-desc', text: b.description }) : null,
       steps.length ? h('div', { class: 'bc-bar', role: 'progressbar', 'aria-valuenow': String(Math.round(p * 100)), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { style: { width: `${Math.round(p * 100)}%` } })) : null,
       steps.length ? h('ul', { class: 'bc-steps' }, steps.map((s, i) => h('li', {}, h('label', {},
         h('input', { type: 'checkbox', checked: Boolean(s.done), onchange: (e) => { const next = steps.map((x, k) => (k === i ? { ...x, done: e.currentTarget.checked } : x)); coll.patch(b.id, { steps: next }); } }),
         h('span', { text: s.t }))))) : null,
       h('div', { class: 'bc-actions' },
-        h('button', { class: 'chip-btn', type: 'button', onclick: () => toDate(b) }, '💞 Als Date-Idee'),
+        h('button', { class: 'chip-btn', type: 'button', onclick: () => toDate(b) }, 'Als Date-Idee'),
         h('span', { class: 'grow' }),
         h('button', { class: 'btn small', type: 'button', onclick: () => complete(b) }, icon('check'), 'Erlebt!')));
   }
@@ -84,7 +84,7 @@ export function bucketView(w) {
     if (w.dateIdeas.all().some((d) => d.title === b.title)) { toast('Steht schon bei euren eigenen Date-Ideen'); return; }
     const map = { reisen: 'abenteuer', erleben: 'kultur', abenteuer: 'abenteuer', lernen: 'aktiv', zuhause: 'zuhause', sonstiges: 'genuss' };
     w.dateIdeas.insert({ title: b.title.slice(0, 120), emoji: b.emoji || '🌟', category: map[b.category] || 'genuss', place: '', description: (b.description || 'Von eurer Bucket List').slice(0, 500), link: null, budget: 2, hours: null, indoor: false, season: 'all', in_rotation: true, created_by: w.me });
-    toast('Bei den eigenen Date-Ideen eingetragen 💞');
+    toast('Bei den eigenen Date-Ideen eingetragen');
   }
 
   function complete(b) {
@@ -103,7 +103,7 @@ export function bucketView(w) {
         h('button', { class: 'btn', type: 'button', onclick: () => {
           coll.patch(b.id, { status: 'done', done_on: dayIn.value || todayISO(), done_note: noteIn.value.trim().slice(0, 800), rating: rating || null });
           sheet.close();
-          if (b.status !== 'done') toast('Abgehakt! 🎉 Schön, dass ihr das erlebt habt.');
+          if (b.status !== 'done') toast('Abgehakt! Schön, dass ihr das erlebt habt.');
           tab = 'erlebt';
           draw();
         } }, icon('check'), 'Speichern'),
@@ -127,7 +127,7 @@ export function bucketView(w) {
     const now = Number(todayISO().slice(0, 4));
     const drawP = () => {
       fill(emojiRow, [...new Set([emoji, ...EMOJIS])].map((e) => h('button', { type: 'button', 'aria-pressed': String(e === emoji), text: e, onclick: () => { emoji = e; drawP(); } })));
-      fill(catRow, Object.entries(BUCKET_CATS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === cat), text: `${v.emoji} ${v.label}`, onclick: () => { cat = k; drawP(); } })));
+      fill(catRow, Object.entries(BUCKET_CATS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === cat), text: `${v.label}`, onclick: () => { cat = k; drawP(); } })));
       fill(yearRow, [null, now, now + 1, now + 2, now + 3, now + 5].map((y) => h('button', { type: 'button', 'aria-pressed': String(y === year), text: y ? String(y) : 'Irgendwann', onclick: () => { year = y; drawP(); } })));
     };
     drawP();

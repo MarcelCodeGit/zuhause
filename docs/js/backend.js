@@ -189,8 +189,8 @@ export class SupabaseBackend {
 // =====================================================================
 //  Demo-Modus: alles im Browser-Speicher, zum Ausprobieren ohne Server
 // =====================================================================
-export const SCHEMA_VERSION = 21; // muss zu supabase/schema.sql (Funktion schema_version) passen
-const DEMO_KEY = 'zuhause-demo-db-v12';
+export const SCHEMA_VERSION = 24; // muss zu supabase/schema.sql (Funktion schema_version) passen
+const DEMO_KEY = 'zuhause-demo-db-v15';
 const DEMO_USER = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@zuhause.app' };
 
 export class DemoBackend {
@@ -630,6 +630,10 @@ function demoWir(hid, iso) {
     { id: uuid(), household_id: hid, user_id: PARTNER, day: day(-9), type: 'rad', minutes: 60, distance_km: 22, together: true, note: '', created_at: iso(7.5e8), updated_at: iso(7.5e8) },
     { id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(-9), type: 'rad', minutes: 60, distance_km: 22, together: true, note: '', created_at: iso(7.5e8), updated_at: iso(7.5e8) },
   ];
+  const bd = uuid();
+  const blind_dates = [{ id: bd, household_id: hid, created_by: PARTNER, day: day(4), time: '18:30', tip: 'Zieh dich warm an', reveal_at: new Date(`${day(4)}T18:30`).toISOString(), revealed: false, hints_total: 2, event_id: null, created_at: iso(3600e3), updated_at: iso(3600e3) }];
+  const blind_hints = [{ id: uuid(), household_id: hid, blind_id: bd, created_by: PARTNER, text: 'Es wird rutschig', show_on: day(0), created_at: iso(3600e3), updated_at: iso(3600e3) }];
+  const proposals = [{ id: uuid(), household_id: hid, title: 'Eislaufen', day: day(3), time: '19:00', votes: { [PARTNER]: 'yes' }, status: 'open', created_by: PARTNER, created_at: iso(3600e3), updated_at: iso(3600e3) }];
   const activity_days = [6120, 9480, 7310, 11250, 4890, 8020, 5400].map((steps, i) => ({ id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(i - 6), steps, steps_phone: steps, steps_health: null, steps_manual: null, synced_at: null, created_at: iso(1e6), updated_at: iso(1e6) }));
-  return { calendar_events: ev, cost_items, date_log, date_events: [], date_ideas, wishlist_items, bucket_items, sport_sessions, activity_days };
+  return { calendar_events: ev, cost_items, date_log, date_events: [], date_ideas, wishlist_items, bucket_items, sport_sessions, activity_days, food_items: [], proposals, blind_dates, blind_secrets: [], blind_hints };
 }

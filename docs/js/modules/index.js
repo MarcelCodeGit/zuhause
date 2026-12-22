@@ -11,6 +11,7 @@
 //  tagline: kleine Zeile über der Überschrift (optional)
 // =====================================================================
 export const MODULES = [
+  { id: 'heute', title: 'Heute', icon: 'sun', tagline: '', load: () => import('./heute/heute.js') },
   { id: 'einkauf', title: 'Einkauf', icon: 'cart', tagline: '', load: () => import('./shopping/shopping.js') },
   { id: 'kueche', title: 'Küche', icon: 'pot', tagline: 'Was kochen wir heute?', load: () => import('./kitchen/kitchen.js') },
   { id: 'wir', title: 'Wir', icon: 'heart', tagline: 'Kalender, Dates, Bucket List & Sport', load: () => import('./wir/wir.js') },
@@ -20,5 +21,5 @@ export const MODULES = [
   // Ohne eigenen Tab (parent = welcher Tab leuchtet)
   { id: 'anschaffungen', title: 'Anschaffungen', icon: 'cart', tagline: 'Must-haves & Wünsche für die Wohnung', hidden: true, parent: 'einkauf', load: () => import('./anschaffungen/anschaffungen.js') },
   { id: 'lernen', title: 'Lernen', icon: 'sparkle', tagline: 'Jede Woche ein Thema', hidden: true, parent: 'mehr', load: () => import('./lernen/lernen.js') },
-  { id: 'mehr', title: 'Mehr', icon: 'more', tagline: 'Haushalt & Einstellungen', load: () => import('./settings/settings.js') },
+  { id: 'mehr', title: 'Mehr', icon: 'user', more: true, tagline: 'Haushalt & Einstellungen', load: () => import('./settings/settings.js') },
 ];

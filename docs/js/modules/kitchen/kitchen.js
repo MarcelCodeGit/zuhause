@@ -1,14 +1,14 @@
 // Küche: Rezepte (mit Link-Import), Wochenplan, Vorrat und das persönliche Ernährungstagebuch.
 // Zutaten wandern per Übergabe in die Einkaufsliste (dort mit Vorschau; was im Vorrat ist, ist abgewählt).
 import { h, toast, todayISO } from '../../ui.js';
-import { loadFoods } from './foods.js';
+import { loadFoods, setOwnFoods } from './foods.js';
 import { nutritionOf } from './common.js';
 import { recipeList, openImport, openRecipe } from './recipes.js';
 import { weekPlan } from './plan.js';
 import { pantryView } from './pantry.js';
 import { nutritionView } from './nutrition.js';
 
-const TABS = [['rezepte', 'Rezepte'], ['plan', 'Plan'], ['vorrat', 'Vorrat'], ['ernaehrung', 'Ernährung']];
+const TABS = [['rezepte', 'Rezepte'], ['plan', 'Wochenplan'], ['vorrat', 'Vorrat'], ['ernaehrung', 'Ernährung']];
 
 export default {
   async mount(root, ctx) {
@@ -22,6 +22,7 @@ export default {
       settings: ctx.collection('user_settings'),
       sport: ctx.collection('sport_sessions'),
       steps: ctx.collection('activity_days'),
+      own: ctx.collection('food_items'),
     };
     let tab = ctx.backend.mode === 'demo' ? 'rezepte' : (localStorage.getItem('zuhause:kitchenTab') || 'rezepte');
     if (!TABS.some(([id]) => id === tab)) tab = 'rezepte';
@@ -81,6 +82,7 @@ export default {
     };
 
     function render() {
+      setOwnFoods(k.own.all());
       if (!visible) return;
       tabBar.replaceChildren(...TABS.map(([id, label]) => h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(id === tab), text: label, onclick: () => k.showTab(id),
@@ -92,10 +94,10 @@ export default {
       ctx.setBadge?.('kueche', soon || 0);
     }
 
-    const unsubs = [k.recipes, k.plan, k.pantry, k.log, k.settings, k.sport, k.steps].map((c) => c.subscribe(() => render()));
+    const unsubs = [k.recipes, k.plan, k.pantry, k.log, k.settings, k.sport, k.steps, k.own].map((c) => c.subscribe(() => render()));
     // Nährwerte im Hintergrund laden, danach Badges/kcal zeigen
     loadFoods().then(() => render()).catch(() => {});
-    await Promise.all(['recipes', 'meal_plan', 'pantry_items', 'food_log', 'user_settings', 'sport_sessions', 'activity_days'].map((t) => ctx.collectionReady(t)));
+    await Promise.all(['recipes', 'meal_plan', 'pantry_items', 'food_log', 'user_settings', 'sport_sessions', 'activity_days', 'food_items'].map((t) => ctx.collectionReady(t)));
     render();
 
     function handleParams(params) {

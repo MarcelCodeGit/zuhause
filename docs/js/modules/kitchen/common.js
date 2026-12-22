@@ -1,7 +1,7 @@
 // Gemeinsame Helfer der Küche: Datum, Mahlzeiten, Rezept-Auswertung.
 import { todayISO } from '../../ui.js';
 import { parseIngredient } from './ingredients.js';
-import { foodsLoaded, recipeNutrition, nutritionBadges } from './foods.js';
+import { foodsLoaded, foodsVersion, recipeNutrition, nutritionBadges } from './foods.js';
 
 export const SLOTS = { fruehstueck: 'Frühstück', mittag: 'Mittag', abend: 'Abend', snack: 'Snack' };
 export const SLOT_ORDER = ['fruehstueck', 'mittag', 'abend', 'snack'];
@@ -61,12 +61,13 @@ export function parsedIngredients(recipe) {
 const nutritionCache = new WeakMap();
 export function nutritionOf(recipe) {
   if (!recipe || !foodsLoaded()) return recipe?.nutrition || null;
+  const v = foodsVersion(); // neue eigene Produkte → neu rechnen
   let hit = nutritionCache.get(recipe);
-  if (!hit) {
-    hit = recipeNutrition(parsedIngredients(recipe), recipe.servings || 1);
+  if (!hit || hit.v !== v) {
+    hit = { v, n: recipeNutrition(parsedIngredients(recipe), recipe.servings || 1) };
     nutritionCache.set(recipe, hit);
   }
-  return hit;
+  return hit.n;
 }
 export function badgesOf(recipe) { return nutritionBadges(nutritionOf(recipe)); }
 

@@ -33,7 +33,7 @@ export function tomorrowBerlin(now = new Date()) {
 // Nachricht für eine Person: nur die Müllarten, die sie eingeschaltet hat
 export function buildReminder(events, prefs = {}, day = '') {
   const muell = prefs.muell || {};
-  const waste = [...new Set(events.filter((e) => e.kind === 'muell' && muell[e.waste] === true).map((e) => e.waste))];
+  const waste = [...new Set(events.filter((e) => e.kind === 'muell' && !e.done && muell[e.waste] === true).map((e) => e.waste))];
   const others = prefs.termine === true ? events.filter((e) => e.kind !== 'muell' && e.title) : [];
   if (!waste.length && !others.length) return null;
   const names = waste.map((w) => WASTE[w] || w);
@@ -67,7 +67,7 @@ export function parseEvents(json, limit = 6) {
 // ---------- Abläufe ----------
 export async function sendReminders({ db, send, now, log, cfg, rows, notifyUser }) {
   const day = tomorrowBerlin(now());
-  const events = rows(await db.from('calendar_events').select('household_id, kind, waste, title, time').eq('day', day));
+  const events = rows(await db.from('calendar_events').select('*').eq('day', day));
   if (!events.length) return 0;
   const settings = rows(await db.from('user_settings').select('user_id, household_id, settings'));
   let sent = 0;

@@ -1,7 +1,8 @@
 // Ernährung: privates Tagebuch mit Zielen (nur für die angemeldete Person sichtbar).
 // Lebensmittel aus dem Bundeslebensmittelschlüssel (offline), Rezepte, Open Food Facts (Name/Barcode) oder frei.
 import { h, icon, toast, openSheet, todayISO, debounce, fill } from '../../ui.js';
-import { BLS_SOURCE, loadFoods, searchFoods, foodByCode } from './foods.js';
+import { BLS_SOURCE, loadFoods, searchFoods, foodByCode, searchOwn, ownByBarcode } from './foods.js';
+import { openProduct, openProducts } from './products.js';
 import {
   SLOTS, SLOT_ORDER, DEFAULT_GOALS, addDaysISO, dayLabel, nutritionOf, recipeEmoji, round1,
 } from './common.js';
@@ -37,14 +38,14 @@ export function nutritionView(k) {
       return h('button', { class: 'card energy-setup', type: 'button', onclick: editBody },
         h('span', { class: 'emoji', text: '🔥' }), h('span', { class: 'grow' }, h('div', { class: 'title', text: 'Schritte und Sport anrechnen' }), h('div', { class: 'sub', text: 'Einmal Körperdaten eingeben, dann wächst dein Tagesziel mit deiner Bewegung.' })), icon('right'));
     }
-    const part = (e, l, v) => h('div', { class: 'ec-part' }, h('span', { text: `${e} ${l}` }), h('b', { text: v }));
+    const part = (_, l, v) => h('div', { class: 'ec-part' }, h('span', { text: l }), h('b', { text: v }));
     const scaled = (x) => `+${de(x * t.share)}`;
     return h('div', { class: 'card energy-card' },
       h('div', { class: 'meal-head' }, h('h3', { class: 'section-title', text: `Tagesziel ${de(t.kcal)} kcal` }), h('button', { class: 'link-btn', type: 'button', text: 'Körperdaten', onclick: editBody })),
       h('div', { class: 'ec-parts' },
-        part(t.auto ? '🧍' : '🎯', t.auto ? 'Basis' : 'Festes Ziel', de(t.base)),
-        part('👟', `${de(t.act.steps)} Schritte`, scaled(t.act.walk)),
-        part('🏃', 'Sport', scaled(t.act.sport))),
+        part('', t.auto ? 'Basis' : 'Festes Ziel', de(t.base)),
+        part('', `${de(t.act.steps)} Schritte`, scaled(t.act.walk)),
+        part('', 'Sport', scaled(t.act.sport))),
       t.act.inSport ? h('p', { class: 'hint', text: `Davon ${de(t.act.inSport)} Schritte beim Sport. Sie zählen nur dort, nicht doppelt.` }) : null,
       t.share < 1 ? h('p', { class: 'hint', text: `Bewegung wird zu ${Math.round(t.share * 100)} % angerechnet.` }) : null);
   }
@@ -104,6 +105,7 @@ export function nutritionView(k) {
       }),
       rows.length ? null : h('p', { class: 'hint', style: { textAlign: 'center', margin: '18px 0' }, text: 'Noch nichts eingetragen.' }),
       weekTrend(),
+      h('button', { class: 'btn secondary wide', type: 'button', onclick: () => openProducts(k) }, icon('camera'), 'Eure Produkte'),
       h('p', { class: 'hint source-note' }, 'Nur du siehst dein Tagebuch. Nährwerte: ', `${BLS_SOURCE}, Karlsruhe`, ' · Markenprodukte: Open Food Facts (ODbL).'),
     );
   }
@@ -175,7 +177,7 @@ export function nutritionView(k) {
       };
       gIn.addEventListener('input', upd);
       upd();
-      const quick = [servingG ? [`1 Portion (${servingG} g)`, servingG] : null, ['50 g', 50], ['100 g', 100], ['150 g', 150], ['250 g', 250]].filter(Boolean);
+      const quick = [food.piece && food.piece !== servingG ? [`1 Stück (${round1(food.piece)} g)`, food.piece] : null, servingG ? [`1 Portion (${servingG} g)`, servingG] : null, ['50 g', 50], ['100 g', 100], ['150 g', 150], ['250 g', 250]].filter(Boolean);
       const sub = openSheet({
         title: label,
         body: [
@@ -202,19 +204,25 @@ export function nutritionView(k) {
       const run = () => {
         const term = q.value.trim();
         if (term.length < 2) {
-          res.replaceChildren(...(recent.length ? [h('div', { class: 'list-head', text: 'Zuletzt' })] : []),
-            ...recent.map((r) => foodByCode(r.food_code)).filter(Boolean).map(foodRow));
+          res.replaceChildren(...(searchOwn('').length ? [h('div', { class: 'list-head', text: 'Eure Produkte' }), ...searchOwn('').slice(0, 6).map(foodRow)] : []),
+            ...(recent.length ? [h('div', { class: 'list-head', text: 'Zuletzt' })] : []),
+            ...recent.filter((r) => !String(r.food_code).startsWith('own:')).map((r) => foodByCode(r.food_code)).filter(Boolean).map(foodRow));
           return;
         }
-        const hits = searchFoods(term, 25);
+        const hits = [...searchOwn(term), ...searchFoods(term, 25)];
         res.replaceChildren(...(hits.length ? hits.map(foodRow) : [h('p', { class: 'hint', style: { padding: '12px' }, text: 'Nichts gefunden. Tipp: Markenprodukte unter „Marke/Barcode“.' })]));
       };
-      const foodRow = (f) => h('button', { class: 'list-row', type: 'button', onclick: () => amountPicker(f, { label: f.name, code: f.code }) },
-        h('span', { class: 'grow' }, h('div', { class: 'title', text: f.name }), h('div', { class: 'sub', text: `${Math.round(f.kcal)} kcal · ${round1(f.protein)} g Eiweiß je 100 g` })), icon('right'));
+      const foodRow = (f) => h('button', { class: 'list-row', type: 'button', onclick: () => amountPicker(f, { label: f.name, code: f.code, servingG: f.piece }) },
+        h('span', { class: 'grow' }, h('div', { class: 'title', text: f.name }), h('div', { class: 'sub', text: `${f.own ? 'eigene Werte · ' : ''}${Math.round(f.kcal)} kcal · ${round1(f.protein)} g Eiweiß je 100 g` })), icon('right'));
       q.addEventListener('input', debounce(run, 150));
       loadFoods().then(run).catch(() => res.replaceChildren(h('p', { class: 'hint', text: 'Die Lebensmitteldaten konnten nicht geladen werden.' })));
       setTimeout(() => q.focus(), 50);
-      return h('div', {}, q, res);
+      return h('div', {}, q, photoBtn(() => q.value.trim()), res);
+    }
+
+    // Nährwerttabelle abfotografieren, danach direkt die Menge wählen
+    function photoBtn(name, extra = {}) {
+      return h('button', { class: 'btn secondary wide photo-btn', type: 'button', onclick: () => openProduct(k, null, { prefill: { name: name(), ...extra }, photo: true, onSaved: (f) => amountPicker(f, { label: f.name, code: f.code, servingG: f.piece }) }) }, icon('camera'), 'Nährwerte fotografieren');
     }
 
     function recipePane() {
@@ -274,6 +282,8 @@ export function nutritionView(k) {
         status.textContent = 'Suche …';
         try {
           if (/^\d{8,14}$/.test(term)) {
+            const own = ownByBarcode(term);
+            if (own) { status.textContent = 'Eigenes Produkt'; amountPicker(own, { label: own.name, code: own.code, servingG: own.piece }); return; }
             const r = await fetch(`${OFF}/api/v2/product/${term}.json?fields=${fields}`);
             const j = await r.json();
             show(j?.product ? [{ ...j.product, code: term }] : []);
@@ -312,6 +322,7 @@ export function nutritionView(k) {
           h('button', { class: 'btn', type: 'button', style: { flex: 'none' }, onclick: run, 'aria-label': 'Suchen' }, icon('search')),
           scanBtn ? h('div', { style: { flex: 'none' } }, scanBtn) : null),
         video, status, res,
+        h('button', { class: 'btn secondary wide photo-btn', type: 'button', onclick: () => { const t = q.value.trim(); const code = /^\d{8,14}$/.test(t); openProduct(k, null, { prefill: code ? { barcode: t } : { name: t }, photo: true, onSaved: (f) => amountPicker(f, { label: f.name, code: f.code, servingG: f.piece }) }); } }, icon('camera'), 'Nicht dabei? Nährwerte fotografieren'),
         canScan ? null : h('p', { class: 'hint', text: 'Auf dem iPhone: Barcode-Nummer unter dem Strichcode eintippen.' }));
     }
 

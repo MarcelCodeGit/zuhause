@@ -193,7 +193,7 @@ function renderShell() {
     onHouseholdChange(fn) { householdListeners.add(fn); return () => householdListeners.delete(fn); },
     setBadge(id, count) {
       const el = badges.get(id);
-      if (el) { el.textContent = count > 99 ? '99+' : String(count); el.hidden = !count; }
+      if (el) { el.textContent = count > 99 ? '99+' : String(count); el.hidden = !count; el.title = `${count} offen`; }
       if (id === 'einkauf') setAppBadge(count);
     },
     reportError(e) {
@@ -202,7 +202,7 @@ function renderShell() {
     collection(table) {
       let entry = collections.get(table);
       if (!entry) {
-        const c = new SyncedCollection({ backend, table, householdId: state.household.id, onError: (e) => ctx.reportError(e) });
+        const c = new SyncedCollection({ backend, table, householdId: state.household.id, live: !['blind_secrets', 'blind_hints', 'blind_notes'].includes(table), onError: (e) => ctx.reportError(e) });
         entry = { c, ready: c.start().catch(() => {}) };
         collections.set(table, entry);
       }
@@ -217,7 +217,7 @@ function renderShell() {
     if (mod.hidden) continue; // Bereiche ohne eigenen Tab (z. B. „Lernen“ – erreichbar über „Mehr“)
     const badge = h('span', { class: 'badge', hidden: true });
     badges.set(mod.id, badge);
-    const tab = h('button', { class: 'tab', type: 'button', dataset: { id: mod.id }, onclick: () => navigate(`#/${mod.id}`) },
+    const tab = h('button', { class: `tab${mod.more ? ' tab-more' : ''}`, type: 'button', dataset: { id: mod.id }, onclick: () => navigate(`#/${mod.id}`) },
       h('span', { class: 'tab-pill' }, icon(mod.icon, 'ic')),
       h('span', { class: 'tab-label', text: mod.title }),
       badge);
@@ -246,10 +246,11 @@ function renderShell() {
         try {
           const impl = (await mod.load()).default;
           entry.instance = await impl.mount(el, ctx);
-          // kleine Zeile über der Überschrift (rein optisch)
           const head = el.querySelector('.mod-head');
-          if (mod.tagline && head?.querySelector('h1') && !head.querySelector('.eyebrow')) {
-            head.prepend(h('p', { class: 'eyebrow', text: mod.tagline }));
+          // Kreis mit dem eigenen Anfangsbuchstaben → „Mehr“ (auf dem Handy statt eines eigenen Tabs)
+          if (head && mod.id !== 'mehr') {
+            const mine = state.members.find((m) => m.user_id === state.user?.id)?.display_name || state.user?.email || '?';
+            head.append(h('button', { class: 'avatar-btn', type: 'button', 'aria-label': 'Mehr: Haushalt und Einstellungen', onclick: () => navigate('#/mehr'), text: mine.trim().charAt(0).toUpperCase() || '?' }));
           }
         } catch (e) {
           console.error(e);
@@ -270,8 +271,7 @@ function renderShell() {
 
   function onHash() {
     const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
-    activate(path || store.get('zuhause:lastTab') || MODULES[0].id, new URLSearchParams(query || ''));
-    if (path) store.set('zuhause:lastTab', path);
+    activate(path || MODULES[0].id, new URLSearchParams(query || ''));
   }
 
   // Hinweise oben: Demo-Modus, offline, installieren

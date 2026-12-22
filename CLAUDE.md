@@ -86,3 +86,23 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 - Tabelle `activity_days` (schema_version 21, nur eigene Zeilen): Begleit-App schreibt `steps*`, Web-App nur `steps_manual` (hat Vorrang). Trigger: `steps` wird nie kleiner. `sport_sessions` hat `external_id` (eindeutig je Person) und `steps`.
 - `android/`: Kotlin ohne UI-Bibliothek. `Sources.kt` (Recording API + Health Connect), `Merge.kt` (je Stunde Maximum), `Sync.kt` (7 Tage, JobScheduler stündlich), `Api.kt` (Supabase REST). Build nur über `.github/workflows/sync-app.yml`; Adresse/Schlüssel kommen beim Bauen aus `docs/config.js`. Typprüfung: `dev-tests/android/check.sh`.
 
+## v1.13: Eigene Produkte
+
+- Tabelle `food_items` (schema_version 22, Haushalt): Werte je 100 g/ml, `aliases` = Zutaten, für die das Produkt in Rezepten gilt. Code im Tagebuch: `own:<id>`.
+- `kitchen/label.js` (rein): OCR-Text → Nährwerte. Test `dev-tests/js/label-test.mjs`. „g“ wird oft als „9“ gelesen, daher mehrere Lesarten + Gegenrechnung. `recognize(..., { table: true })` nutzt Tesseract-Modus 6.
+- `kitchen/products.js`: Dialoge. `foods.js` `setOwnFoods()` hält die Zuordnung; `foodsVersion()` macht den Nährwert-Cache ungültig.
+
+## v2.0: Design „Licht“ und „Heute“
+
+- `css/licht.css` liegt über `css/app.css` und legt alle Farben fest. Regel: Schwarz/Weiß/Grau und **nur** `--light` (Gelb) als Farbe, und die heißt immer „hier ist etwas offen/wichtig“. Keine neuen Bereichsfarben, Verläufe, Leuchtschatten, Versalien. Emojis sind per Filter grau.
+- Hell/Dunkel über `<html data-theme>`, gesteuert von `js/theme-init.js` (klassisches Skript im `<head>`, `window.ZuhauseTheme`). Keine `prefers-color-scheme`-Regeln in CSS verwenden. Oberfläche: `settings/display.js`. `force('light')` im Einkaufsmodus.
+- `modules/heute/`: `heute.js` (offene Dinge, Kacheln, Eingabezeile, „Meine Startseite“ → `user_settings.settings.home.tiles`), `quick.js` (rein, Test `dev-tests/js/quick-test.mjs`), `proposals.js` (Tabelle `proposals`, `votes` = {uid: yes|no}; sagen alle Ja → Kalendereintrag).
+- „Mehr“ hat auf dem Handy keinen Tab, sondern den Kreis `.avatar-btn` im `.mod-head` (setzt `app.js`).
+- `kitchen/plates.js`: Aufteilung je Person, Faktor in `households.settings.plates` (nur der Faktor ist geteilt, nie Körperdaten).
+- schema_version 23: `proposals`, `calendar_events.done`. UI-Test: `dev-tests/ui/ui_v2_test.py`.
+
+## v2.1: Blind Date
+
+- `modules/heute/blind.js`, Karten auf „Heute“ und unter Dates. schema_version 24.
+- `blind_dates` (für beide, live), `blind_secrets` (Titel, Ort), `blind_hints`, `blind_notes` (immer privat). Geheimhaltung steckt in den RLS-Regeln, nie nur in der Oberfläche. Die drei geheimen Tabellen gehören **nicht** in `supabase_realtime`; `app.js` legt sie mit `live: false` an, `refreshBlind()` lädt nach.
+- Tests: `dev-tests/ui/ui_blind_test.py`, `dev-tests/sql/v24-rls.sql`.

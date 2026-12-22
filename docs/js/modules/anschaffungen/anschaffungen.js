@@ -31,8 +31,8 @@ export function totals(items, year) {
 
 export function switcher(ctx, active) {
   return h('div', { class: 'segmented shop-switch', role: 'tablist', 'aria-label': 'Einkauf' },
-    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'alltag'), onclick: () => active !== 'alltag' && ctx.navigate('#/einkauf') }, '🛒 Alltag'),
-    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'anschaffungen'), onclick: () => active !== 'anschaffungen' && ctx.navigate('#/anschaffungen') }, '🛋️ Anschaffungen'));
+    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'alltag'), onclick: () => active !== 'alltag' && ctx.navigate('#/einkauf') }, 'Alltag'),
+    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'anschaffungen'), onclick: () => active !== 'anschaffungen' && ctx.navigate('#/anschaffungen') }, 'Anschaffungen'));
 }
 
 export default {
@@ -75,7 +75,7 @@ export default {
           sumCard('wish', 'Wishlist', sumLine('wish')),
           sumCard('bought', 'Gekauft ✓', t.bought.n ? `${t.bought.n} dieses Jahr · ${euro(t.bought.sum)}` : 'Archiv')),
         roomsUsed.length > 1 ? h('div', { class: 'chip-row wish-rooms' },
-          [['alle', 'Alle'], ...roomsUsed.map((r) => [r, `${ROOMS[r].emoji} ${ROOMS[r].label}`])].map(([id, l]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(room === id), text: l, onclick: () => { room = id; draw(); } }))) : null,
+          [['alle', 'Alle'], ...roomsUsed.map((r) => [r, `${ROOMS[r].label}`])].map(([id, l]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(room === id), text: l, onclick: () => { room = id; draw(); } }))) : null,
         list.length ? h('div', { class: 'wish-list' }, list.map((i) => (tab === 'bought' ? boughtRow(i) : itemRow(i))))
           : h('div', { class: 'empty' }, h('div', { class: 'big', text: tab === 'bought' ? '🧾' : tab === 'must' ? '🛋️' : '💫' }),
             h('strong', { text: tab === 'bought' ? 'Noch nichts gekauft' : tab === 'must' ? 'Nichts, was dringend fehlt' : 'Die Wunschliste ist leer' }),
@@ -99,7 +99,7 @@ export default {
           i.price != null ? h('span', { class: 'wi-price', text: euro(i.price, i.price % 1 ? 2 : 0) }) : null),
         h('div', { class: 'wi-actions' },
           i.link ? h('a', { class: 'icon-btn', href: i.link, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Produkt-Link öffnen' }, icon('external')) : null,
-          h('button', { class: 'chip-btn', type: 'button', onclick: () => { items.patch(i.id, { kind: other }); toast(`${i.title} → ${KINDS[other].label}`); } }, other === 'must' ? '❗ Wird Must-have' : '💫 Auf Wishlist'),
+          h('button', { class: 'chip-btn', type: 'button', onclick: () => { items.patch(i.id, { kind: other }); toast(`${i.title} → ${KINDS[other].label}`); } }, other === 'must' ? 'Wird Must-have' : 'Auf Wishlist'),
           h('button', { class: 'btn small', type: 'button', onclick: () => buy(i) }, icon('check'), 'Gekauft')));
     }
 
@@ -124,7 +124,7 @@ export default {
             const p = num(priceIn.value);
             items.patch(i.id, { status: 'bought', bought_at: dayIn.value || todayISO(), bought_price: p != null && p >= 0 ? Math.round(p * 100) / 100 : null });
             sheet.close();
-            toast(`${i.title} abgehakt 🎉`, { actionLabel: 'Rückgängig', onAction: () => items.patch(i.id, { status: 'open', bought_at: null, bought_price: null }) });
+            toast(`${i.title} abgehakt`, { actionLabel: 'Rückgängig', onAction: () => items.patch(i.id, { status: 'open', bought_at: null, bought_price: null }) });
           } }, icon('check'), 'Abhaken')],
       });
     }
@@ -143,8 +143,8 @@ export default {
       const roomRow = h('div', { class: 'chip-row wrap' });
       const whoSeg = h('div', { class: 'segmented wrap' });
       const draw2 = () => {
-        fill(kindSeg, Object.entries(KINDS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === kind), text: `${v.emoji} ${v.label}`, onclick: () => { kind = k; draw2(); } })));
-        fill(roomRow, Object.entries(ROOMS).map(([k, v]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(k === rm), text: `${v.emoji} ${v.label}`, onclick: () => { rm = k; draw2(); } })));
+        fill(kindSeg, Object.entries(KINDS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === kind), text: `${v.label}`, onclick: () => { kind = k; draw2(); } })));
+        fill(roomRow, Object.entries(ROOMS).map(([k, v]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(k === rm), text: `${v.label}`, onclick: () => { rm = k; draw2(); } })));
         fill(whoSeg, [[null, 'Beide'], ...(ctx.members || []).map((m) => [m.user_id, m.user_id === ctx.user.id ? 'Ich' : m.display_name || 'Partner/in'])].map(([id, l]) => h('button', { type: 'button', 'aria-pressed': String(id === wanted), text: l, onclick: () => { wanted = id; draw2(); } })));
       };
       draw2();

@@ -1,12 +1,14 @@
 // "Mehr": Haushalt, Einladung, Geräte & Benachrichtigungen, Konto
 import { h, icon, toast, openSheet, confirmDialog } from '../../ui.js';
 import { getPushState, enablePush, disablePush, localTestNotification } from '../../push.js';
+import { openDisplay, themeLabel } from './display.js';
+import { openHomeSettings } from '../heute/heute.js';
 import { installApp, installState, onInstallChange } from '../../install.js';
 
 export default {
   async mount(root, ctx) {
     const body = h('div');
-    root.append(h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Mehr' })), body);
+    root.append(h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Mehr' }), h('button', { class: 'icon-btn filled more-close', type: 'button', 'aria-label': 'Schließen', onclick: () => (window.history.length > 1 ? window.history.back() : ctx.navigate('#/heute')) }, icon('close'))), body);
 
     async function render() {
       const household = ctx.household;
@@ -33,6 +35,11 @@ export default {
           h('span', { class: 'le-icon', text: '🎓' }),
           h('span', { class: 'grow' }, h('div', { class: 'le-title', text: 'Lernen' }), h('div', { class: 'le-sub', text: 'Jede Woche ein Thema: AI, Data Science, Prozesse' })),
           icon('right')),
+        // ----- Für mich -----
+        h('div', { class: 'section-title', text: 'Für dich' }),
+        h('div', { class: 'list' },
+          link('Meine Startseite', 'Kacheln auf „Heute“ auswählen', () => openHomeSettings(ctx)),
+          link('Darstellung', themeLabel(), () => openDisplay(render))),
         // ----- Haushalt -----
         h('div', { class: 'section-title', text: 'Haushalt' }),
         h('div', { class: 'card' },
@@ -96,13 +103,16 @@ export default {
           demo ? null : row('👋', 'Haushalt verlassen', 'Du siehst die gemeinsamen Daten dann nicht mehr.',
             h('button', { class: 'btn small danger', type: 'button', text: 'Verlassen', onclick: leave })),
         ),
-        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 1.12`),
+        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 2.1`),
       );
+    }
+
+    function link(title, sub, fn) {
+      return h('button', { class: 'list-row', type: 'button', onclick: fn }, h('span', { class: 'grow' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text: sub })), icon('right'));
     }
 
     function row(emoji, title, sub, action) {
       return h('div', { class: 'list-row' },
-        h('span', { class: 'emoji', text: emoji }),
         h('span', { class: 'grow' }, h('div', { class: 'title', text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
         action);
     }
@@ -144,7 +154,7 @@ export default {
       if (state === 'off') {
         return h('button', { class: 'btn small', type: 'button', text: 'Einschalten', onclick: async (e) => {
           e.currentTarget.disabled = true;
-          try { await enablePush(ctx.backend, ctx.household, ctx.config); toast('Benachrichtigungen sind an 🔔'); } catch (err) { toast(err.message); }
+          try { await enablePush(ctx.backend, ctx.household, ctx.config); toast('Benachrichtigungen sind an'); } catch (err) { toast(err.message); }
           render();
         } });
       }

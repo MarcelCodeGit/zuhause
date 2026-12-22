@@ -128,14 +128,14 @@ export function costsView(w) {
         h('div', { class: 'cost-chart', role: 'img', 'aria-label': 'Ausgaben je Monat' },
           a.rows.map((r) => {
             const hi = r.out > a.contribution * 1.15 && a.contribution > 0;
-            return h('button', { class: `cc-col${hi ? ' hi' : ''}${r.balance != null && r.balance < 0 ? ' neg' : ''}`, type: 'button', title: `${monthName(r.month)}: ${euro(r.out)}`, onclick: () => openMonth(r) },
+            return h('button', { class: `cc-col${hi ? ' hi' : ''}${r.out === max && r.out > a.need ? ' top' : ''}${r.balance != null && r.balance < 0 ? ' neg' : ''}`, type: 'button', title: `${monthName(r.month)}: ${euro(r.out)}`, onclick: () => openMonth(r) },
               h('span', { class: 'cc-val', text: r.out ? shortEuro(r.out) : '' }),
               h('span', { class: 'cc-bar', style: { height: `${Math.max(3, (r.out / max) * 100)}%` } }),
               h('span', { class: 'cc-m', text: monthName(r.month, true) }));
           }),
           a.contribution ? h('span', { class: 'cc-line', style: { bottom: `calc(19px + ${(a.contribution / max).toFixed(4)} * (100% - 34px))` } }, h('em', { text: `Einzahlung ${shortEuro(a.contribution)}` })) : null),
         bal ? h('div', { class: 'cost-balance' }, a.rows.map((r) => h('span', { class: r.balance < 0 ? 'neg' : '', text: shortEuro(r.balance) }))) : null,
-        h('p', { class: 'hint', style: { margin: '10px 2px 0' }, text: 'Antippen zeigt, was in dem Monat fällig ist. Orange: deutlich mehr als eure Einzahlung.' })),
+        h('p', { class: 'hint', style: { margin: '10px 2px 0' }, text: 'Antippen zeigt, was in dem Monat fällig ist. Grau: mehr als eure Einzahlung, gelb: der teuerste Monat.' })),
       // ----- Bald fällig -----
       soon.length ? [h('div', { class: 'section-title', text: 'Bald fällig' }),
         h('div', { class: 'list' }, soon.slice(0, 6).map(({ it, d }) => costRow(it, d)))] : null,

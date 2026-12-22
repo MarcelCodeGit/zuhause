@@ -46,7 +46,39 @@ export async function loadFoods(url = './data/foods.json') {
   }
   return loading;
 }
-export const foodByCode = (code) => BY_CODE?.get(code) || null;
+// ---------- Eigene Produkte (Nährwerte vom Foto) ----------
+// Gelten für den ganzen Haushalt und haben in Rezepten Vorrang vor dem Bundeslebensmittelschlüssel.
+let OWN = [];
+let OWN_BY_KEY = new Map();
+let ownVersion = 0;
+const nameKey = (name) => words(name).map(stem).sort().join(' ') || norm(name);
+export const foodsVersion = () => ownVersion;
+export function setOwnFoods(rows) {
+  const sig = JSON.stringify((rows || []).map((r) => [r.id, r.name, r.brand, r.aliases, r.kcal, r.protein, r.carbs, r.fat, r.fiber, r.piece_g]));
+  if (setOwnFoods.sig === sig) return false;
+  setOwnFoods.sig = sig;
+  OWN = (rows || []).map((r) => ({
+    code: `own:${r.id}`, id: r.id, own: true, name: [r.name, r.brand].filter(Boolean).join(' – '),
+    kcal: Number(r.kcal) || 0, protein: Number(r.protein) || 0, carbs: Number(r.carbs) || 0, fat: Number(r.fat) || 0, fiber: Number(r.fiber) || 0,
+    piece: Number(r.piece_g) > 0 ? Number(r.piece_g) : null, barcode: r.barcode || null,
+    n: norm(`${r.name} ${r.brand || ''} ${(r.aliases || []).join(' ')}`),
+  }));
+  OWN_BY_KEY = new Map();
+  (rows || []).forEach((r, i) => { for (const a of [r.name, ...(r.aliases || [])]) OWN_BY_KEY.set(nameKey(a), OWN[i]); });
+  // Ausdrücklich zugeordnete Zutaten schlagen zufällig gleiche Produktnamen
+  (rows || []).forEach((r, i) => { for (const a of r.aliases || []) OWN_BY_KEY.set(nameKey(a), OWN[i]); });
+  ownVersion++;
+  return true;
+}
+export const ownFoods = () => OWN;
+export const ownFoodFor = (name) => OWN_BY_KEY.get(nameKey(name)) || null;
+export const ownByBarcode = (code) => OWN.find((f) => f.barcode && f.barcode === String(code)) || null;
+export function searchOwn(query) {
+  const q = norm(query).split(' ').filter(Boolean);
+  return OWN.filter((f) => q.every((t) => f.n.includes(t))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+export const foodByCode = (code) => (String(code || '').startsWith('own:') ? OWN.find((f) => f.code === code) || null : BY_CODE?.get(code) || null);
 
 function scoreFood(f, q) {
   let score = 0;
@@ -85,6 +117,8 @@ export function searchFoods(query, limit = 20) {
 
 // Passendes Lebensmittel für eine Zutat ("Tomaten", "Hähnchenbrust", "Olivenöl"). null = unsicher
 export function matchFood(name) {
+  const own = ownFoodFor(name);
+  if (own) return own;
   if (!FOODS) return null;
   const key = norm(name);
   const code = PREFER[key] || PREFER[key.split(' ').slice(-2).join(' ')] || PREFER[key.split(' ').pop()];
@@ -117,15 +151,16 @@ export function recipeNutrition(ingredients, servings = 1) {
     if (IGNORE.test(k)) continue;
     total++;
     const food = ing.food ? foodByCode(ing.food) : matchFood(ing.name);
-    if (!food || !(ing.grams > 0)) { parts.push({ name: ing.name, food: food?.name || null, grams: null }); continue; }
+    const grams = food?.piece && ing.amount > 0 && (ing.unit === 'Stück' || ing.unit == null) ? ing.amount * food.piece : ing.grams;
+    if (!food || !(grams > 0)) { parts.push({ name: ing.name, food: food?.name || null, own: Boolean(food?.own), grams: null }); continue; }
     known++;
-    const f = ing.grams / 100;
+    const f = grams / 100;
     sum.kcal += food.kcal * f;
     sum.protein += (food.protein || 0) * f;
     sum.carbs += (food.carbs || 0) * f;
     sum.fat += (food.fat || 0) * f;
     sum.fiber += (food.fiber || 0) * f;
-    parts.push({ name: ing.name, food: food.name, code: food.code, grams: Math.round(ing.grams) });
+    parts.push({ name: ing.name, food: food.name, code: food.code, own: Boolean(food.own), grams: Math.round(grams) });
   }
   const per = Math.max(1, Number(servings) || 1);
   const r = (x, d = 1) => Math.round((x / per) * 10 ** d) / 10 ** d;

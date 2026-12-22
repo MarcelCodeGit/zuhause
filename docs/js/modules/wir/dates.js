@@ -3,6 +3,8 @@
 import { h, icon, toast, openSheet, confirmDialog, todayISO, fill, store } from '../../ui.js';
 import { IDEAS, CATS, HOMES, SEASONS, OWN_EMOJIS, ownIdea } from './date-ideas.js';
 import { dateOf, addDaysISO } from './common.js';
+import { activeBlind, blindCard, openBlindEditor } from '../heute/blind.js';
+import { openPropose } from '../heute/proposals.js';
 
 // ---------- Rechnen ----------
 export function isoWeek(iso = todayISO()) {
@@ -139,7 +141,9 @@ export function datesView(w) {
           weather?.rainy ? h('span', { class: 'wx hint-wx', text: 'Regen am Wochenende → mehr Ideen für drinnen' }) : null),
         h('div', { class: 'dh-actions' },
           h('button', { class: 'btn small light', type: 'button', onclick: () => { store.set(saltKey(), store.get(saltKey(), 0) + 1); draw(); } }, icon('shuffle'), 'Neu mischen'),
-          h('button', { class: 'btn small light ghosty', type: 'button', onclick: () => editOwn() }, icon('plus'), 'Eigene Idee'))),
+          h('button', { class: 'btn small light ghosty', type: 'button', onclick: () => editOwn() }, icon('plus'), 'Eigene Idee'),
+          h('button', { class: 'btn small light ghosty', type: 'button', onclick: () => openBlindEditor(w.ctx) }, icon('key'), 'Blind Date'))),
+      h('div', { class: 'blind-list' }, activeBlind(w.ctx.collection('blind_dates').all()).map((b) => blindCard(w.ctx, b))),
       h('div', { class: 'subtabs small', role: 'tablist' }, [['woche', 'Woche'], ['eigene', `Eigene${own.length ? ` (${own.length})` : ''}`], ['gemerkt', `Gemerkt${likes.length ? ` (${likes.length})` : ''}`], ['erlebt', `Erlebt${done.length ? ` (${done.length})` : ''}`]].map(([id, label]) =>
         h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), text: label, onclick: () => { tab = id; draw(); } }))),
       tab === 'woche' ? h('div', { class: 'idea-list' }, list.map((it) => (it.c === 'event' ? eventCard(it) : ideaCard(it, log)))) : null,
@@ -157,7 +161,7 @@ export function datesView(w) {
   }
 
   function meta(it) {
-    return [it.p, it.ll && it.min != null ? `🚗 ${it.min < 15 ? '< 15' : it.min} Min.` : null, ['gratis', '€', '€€', '€€€'][it.b ?? 1], it.h ? `${it.h} Std.` : null, it.i ? 'drinnen' : null].filter(Boolean).join(' · ');
+    return [it.p, it.ll && it.min != null ? `${it.min < 15 ? 'unter 15' : it.min} Min. Fahrt` : null, ['gratis', '€', '€€', '€€€'][it.b ?? 1], it.h ? `${it.h} Std.` : null, it.i ? 'drinnen' : null].filter(Boolean).join(' · ');
   }
 
   function ideaCard(it, log) {
@@ -167,7 +171,7 @@ export function datesView(w) {
     return h('article', { class: `idea-card cat-${it.c}`, dataset: { key: it.key } },
       h('div', { class: 'ic-emoji', text: it.e }),
       h('div', { class: 'ic-body' },
-        h('div', { class: 'ic-cat' }, `${cat.emoji} ${cat.label}`, it.own ? h('span', { class: 'ic-own', text: `✍️ Eigene Idee${it.by ? ` von ${authorName(it.by)}` : ''}` }) : null, it.own && !it.rot ? h('span', { class: 'ic-own muted', text: 'nicht in der Wochenauswahl' }) : null),
+        h('div', { class: 'ic-cat' }, `${cat.label}`, it.own ? h('span', { class: 'ic-own', text: `Eigene Idee${it.by ? ` von ${authorName(it.by)}` : ''}` }) : null, it.own && !it.rot ? h('span', { class: 'ic-own muted', text: 'nicht in der Wochenauswahl' }) : null),
         h('h3', { class: 'ic-title', text: it.t }),
         meta(it) ? h('div', { class: 'ic-meta', text: meta(it) }) : null,
         it.x ? h('p', { class: 'ic-desc', text: it.x }) : null,
@@ -178,7 +182,8 @@ export function datesView(w) {
           it.link ? h('a', { class: 'icon-btn', href: it.link, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Link öffnen' }, icon('external')) : null,
           it.own ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Idee bearbeiten', onclick: () => editOwn(w.dateIdeas.get(it.id)) }, icon('edit')) : null,
           h('span', { class: 'grow' }),
-          h('button', { class: 'btn small secondary', type: 'button', onclick: () => markDone(it) }, icon('check'), 'Gemacht'))));
+          h('button', { class: 'btn small secondary', type: 'button', onclick: () => openPropose(w.ctx, it.t) }, 'Vorschlagen'),
+          h('button', { class: 'icon-btn done-btn', type: 'button', 'aria-label': 'Gemacht', title: 'Gemacht', onclick: () => markDone(it) }, icon('check')))));
   }
 
   function eventCard(e) {
@@ -186,7 +191,7 @@ export function datesView(w) {
     return h('article', { class: 'idea-card cat-event' },
       e.thumbnail ? h('img', { class: 'ic-thumb', src: e.thumbnail, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (x) => x.target.remove() }) : h('div', { class: 'ic-emoji', text: '🎟️' }),
       h('div', { class: 'ic-body' },
-        h('div', { class: 'ic-cat', text: '🎟️ Diese Woche' }),
+        h('div', { class: 'ic-cat', text: 'Diese Woche' }),
         h('h3', { class: 'ic-title', text: e.title }),
         h('div', { class: 'ic-meta', text: [e.when_text, e.venue].filter(Boolean).join(' · ') }),
         e.address ? h('p', { class: 'ic-desc', text: e.address }) : null,
@@ -198,7 +203,7 @@ export function datesView(w) {
 
   function toggleLike(it, liked) {
     if (liked) w.dateLog.all().filter((l) => l.status === 'like' && l.idea_key === it.key).forEach((l) => w.dateLog.remove(l.id));
-    else { w.dateLog.insert({ idea_key: it.key, title: it.t.slice(0, 160), status: 'like', rating: null, note: '', done_on: null }); toast('Gemerkt 💛'); }
+    else { w.dateLog.insert({ idea_key: it.key, title: it.t.slice(0, 160), status: 'like', rating: null, note: '', done_on: null }); toast('Gemerkt'); }
   }
 
   function nope(it) {
@@ -220,7 +225,7 @@ export function datesView(w) {
         w.dateLog.insert({ idea_key: it.key, title: it.t.slice(0, 160), status: 'done', rating, note: noteIn.value.trim().slice(0, 500), done_on: dayIn.value || todayISO() });
         w.dateLog.all().filter((l) => l.status === 'like' && l.idea_key === it.key).forEach((l) => w.dateLog.remove(l.id));
         sheet.close();
-        toast('Schön! In „Erlebt“ gespeichert 📸');
+        toast('Schön! In „Erlebt“ gespeichert');
       } })],
     });
   }
@@ -256,7 +261,7 @@ export function datesView(w) {
     const seaSeg = h('div', { class: 'segmented wrap' });
     const drawPick = () => {
       fill(emojiRow, [...new Set([emoji, ...OWN_EMOJIS])].map((e) => h('button', { type: 'button', 'aria-pressed': String(e === emoji), text: e, onclick: () => { emoji = e; drawPick(); } })));
-      fill(catSeg, Object.entries(CATS).filter(([k]) => k !== 'event').map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === cat), text: `${v.emoji} ${v.label}`, onclick: () => { cat = k; drawPick(); } })));
+      fill(catSeg, Object.entries(CATS).filter(([k]) => k !== 'event').map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === cat), text: `${v.label}`, onclick: () => { cat = k; drawPick(); } })));
       fill(budSeg, ['gratis', '€', '€€', '€€€'].map((l, i) => h('button', { type: 'button', 'aria-pressed': String(i === budget), text: l, onclick: () => { budget = i; drawPick(); } })));
       fill(seaSeg, Object.entries(SEASONS).map(([k, v]) => h('button', { type: 'button', 'aria-pressed': String(k === season), text: v.label, onclick: () => { season = k; drawPick(); } })));
     };
@@ -292,7 +297,7 @@ export function datesView(w) {
           const data = { title, emoji, category: cat, place: placeIn.value.trim().slice(0, 80), description: descIn.value.trim().slice(0, 500), link: link ? link.slice(0, 500) : null, budget, hours: hours > 0 ? Math.min(72, Math.round(hours * 10) / 10) : null, indoor: indoorIn.checked, season, in_rotation: rotIn.checked };
           if (row) w.dateIdeas.patch(row.id, data); else { w.dateIdeas.insert({ ...data, created_by: w.ctx.user.id }); tab = 'eigene'; }
           sheet.close();
-          toast(row ? 'Gespeichert' : 'Idee gespeichert ✍️');
+          toast(row ? 'Gespeichert' : 'Idee gespeichert');
         } }),
       ],
     });

@@ -181,12 +181,18 @@ async function prepareImage(file) {
   return c;
 }
 
-export async function recognize(file, onProgress = () => {}) {
+export async function recognize(file, onProgress = () => {}, { table = false } = {}) {
   if (window.__ZUHAUSE_OCR_MOCK) return window.__ZUHAUSE_OCR_MOCK(file);
   const T = await loadTesseract();
   const img = await prepareImage(file).catch(() => file);
-  const res = await T.recognize(img, 'deu', {
-    logger: (m) => { if (m.status === 'recognizing text') onProgress(Math.round(m.progress * 100)); },
-  });
+  const logger = (m) => { if (m.status === 'recognizing text') onProgress(Math.round(m.progress * 100)); };
+  if (table) { // Nährwerttabelle: als ein Block lesen, damit Bezeichnung und Zahl in einer Zeile bleiben
+    const worker = await T.createWorker('deu', 1, { logger });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      return (await worker.recognize(img))?.data?.text || '';
+    } finally { worker.terminate(); }
+  }
+  const res = await T.recognize(img, 'deu', { logger });
   return res?.data?.text || '';
 }

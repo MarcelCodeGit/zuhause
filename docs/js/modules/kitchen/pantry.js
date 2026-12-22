@@ -1,4 +1,5 @@
 // Vorrat: was ist zu Hause? Mit Ablaufdatum, „aufgebraucht“ legt es auf Wunsch wieder auf die Liste.
+import { ingredientRow } from './products.js';
 import { h, icon, toast, openSheet, todayISO } from '../../ui.js';
 import { CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, capitalize } from '../shopping/catalog.js';
 import { daysUntil, dateOf } from './common.js';
@@ -85,7 +86,7 @@ export function pantryView(k) {
     k.pantry.remove(p.id);
     toast(`${p.name} aufgebraucht`, {
       actionLabel: 'Auf die Liste', duration: 6000,
-      onAction: () => k.toShopping([p.spec ? `${p.name}, ${p.spec}` : p.name], { title: '🛒 Nachkaufen', source: '' }),
+      onAction: () => k.toShopping([p.spec ? `${p.name}, ${p.spec}` : p.name], { title: 'Nachkaufen', source: '' }),
     });
   }
 
@@ -101,6 +102,7 @@ export function pantryView(k) {
         h('label', { class: 'field' }, h('span', { text: 'Name' }), nameIn),
         h('label', { class: 'field' }, h('span', { text: 'Menge / Notiz' }), specIn),
         h('label', { class: 'field' }, h('span', { text: 'Haltbar bis' }), dateIn, quick),
+        ingredientRow(k, p.name, () => sheet.close()),
       ],
       footer: [
         h('button', { class: 'btn danger', type: 'button', onclick: () => { sheet.close(); usedUp(p); } }, icon('trash'), 'Aufgebraucht'),

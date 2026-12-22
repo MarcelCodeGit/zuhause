@@ -1,12 +1,16 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v1.12.0';
+const VERSION = 'zuhause-v2.1.0';
 const SHELL = [
   './',
   'index.html',
   'config.js',
   'manifest.webmanifest',
   'css/app.css',
+  'css/licht.css',
+  'fonts/geist-latin-wght-normal.woff2',
+  'fonts/geist-latin-ext-wght-normal.woff2',
+  'js/theme-init.js',
   'js/app.js',
   'js/ui.js',
   'js/backend.js',
@@ -20,6 +24,14 @@ const SHELL = [
   'js/modules/shopping/trip.js',
   'js/modules/shopping/templates.js',
   'js/modules/kitchen/kitchen.js',
+  'js/modules/kitchen/plates.js',
+  'js/modules/heute/heute.js',
+  'js/modules/heute/quick.js',
+  'js/modules/heute/proposals.js',
+  'js/modules/heute/blind.js',
+  'js/modules/settings/display.js',
+  'js/modules/kitchen/label.js',
+  'js/modules/kitchen/products.js',
   'js/modules/kitchen/common.js',
   'js/modules/kitchen/recipes.js',
   'js/modules/kitchen/plan.js',
@@ -28,8 +40,6 @@ const SHELL = [
   'js/modules/kitchen/ingredients.js',
   'js/modules/kitchen/foods.js',
   'data/foods.json',
-  'fonts/plus-jakarta-sans-latin-wght-normal.woff2',
-  'fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2',
   'js/modules/travel/travel.js',
   'js/modules/travel/common.js',
   'js/modules/travel/form.js',
