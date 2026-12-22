@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v2.2.1';
+const VERSION = 'zuhause-v2.2.2';
 const SHELL = [
   './',
   'index.html',
