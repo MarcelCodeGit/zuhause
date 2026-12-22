@@ -117,7 +117,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   // Quellen: pro Gruppe (Flug / Unterkunft) eine eigene Auswahl
   const groupOf = (k) => (k === 'flight' ? 'flight' : k === 'explore' ? 'explore' : 'stay');
   const chosen = {
-    flight: new Set(base?.kind === 'flight' ? sourcesOf(base) : DEFAULT_SOURCES.flight),
+    flight: new Set(base?.kind === 'flight' ? (base.params?.flex ? ['google_flights', ...sourcesOf(base).filter((id) => id === 'skyscanner')] : sourcesOf(base)) : DEFAULT_SOURCES.flight),
     explore: new Set(DEFAULT_SOURCES.explore),
     stay: new Set(base && groupOf(base.kind) === 'stay' ? sourcesOf(base) : DEFAULT_SOURCES[groupOf(kind) === 'stay' ? kind : 'rental']),
   };
@@ -131,11 +131,12 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     for (const id of [...set]) if (!SOURCES[id].kinds.includes(kind)) set.delete(id);
     if (!set.size) DEFAULT_SOURCES[kind].forEach((id) => set.add(id));
     const flexMode = kind === 'flight' && dateMode.value === 'flex';
-    sourceChips.hidden = flexMode;
+    if (flexMode) set.add('google_flights');
     sourceChips.replaceChildren(...Object.entries(SOURCES).filter(([, src]) => src.kinds.includes(kind) && !src.auto).map(([id, src]) => h('button', {
       type: 'button', 'aria-pressed': String(set.has(id)),
       onclick: () => {
         if (set.has(id) && set.size === 1) { toast('Mindestens eine Quelle muss bleiben.'); return; }
+        if (flexMode && id === 'google_flights') { toast('Bei flexiblen Daten sucht Google Flights immer die günstigsten Termine.'); return; }
         if (set.has(id)) set.delete(id); else set.add(id);
         touched[g] = true;
         drawSources();
@@ -143,8 +144,8 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       },
     }, set.has(id) ? icon('check') : null, src.label)));
     sourceHint.textContent = [
-      flexMode ? 'Flexible Daten sucht Google Flights: erst der Preiskalender, dann der günstigste Termin genau – 2 Suchen pro Prüfung.' : 'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
-      kind === 'flight' && !flexMode && set.has('skyscanner') && bags.value ? 'Mit Trolley sucht nur Google Flights – Skyscanner kennt die Gepäckgebühren nicht.' : '',
+      flexMode ? `Flexible Daten: Google Flights sucht im Preiskalender den günstigsten Termin und prüft ihn genau (2 Suchen).${set.has('skyscanner') ? ' Skyscanner prüft denselben Termin zusätzlich – inkl. Reiseportale wie Mytrip, Opodo & Co. (+1 Suche).' : ''}` : 'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
+      kind === 'flight' && set.has('skyscanner') && bags.value ? 'Skyscanner kennt keine Gepäckgebühren: Mit Trolley wird sein Preis nur zum Vergleich angezeigt und löst keinen Alarm aus.' : '',
       kind === 'flight' && !flexMode && set.has('skyscanner') && !bags.value ? 'Bei mehreren Flughäfen nimmt Skyscanner pro Suche einen davon und wechselt reihum – Google Flights sucht alle auf einmal.' : '',
       kind === 'explore' ? 'Google sucht dafür selbst die günstigsten Termine im gewählten Zeitraum.' : '',
       groupOf(kind) === 'stay' && set.has('google_hotels') ? 'Google Hotels vergleicht dabei auch Booking.com, Expedia & Co. und nennt das günstigste Portal.' : '',
@@ -220,8 +221,8 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     return `${KINDS[kind].label} ${destination.value.trim() || ''}`.trim();
   };
   const updateBudget = () => {
-    const perCheck = kind === 'flight' && dateMode.value === 'flex' ? 2
-      : [...chosen[groupOf(kind)]].filter((id) => !(id === 'skyscanner' && kind === 'flight' && bags.value)).length || 1;
+    const perCheck = kind === 'flight' && dateMode.value === 'flex' ? 2 + (chosen.flight.has('skyscanner') ? 1 : 0)
+      : [...chosen[groupOf(kind)]].length || 1;
     const mine = checksPerMonth(Number(interval.value)) * perCheck;
     const others = watches.all().filter((w) => w.active && w.id !== existing?.id).reduce((s, w) => s + searchesPerMonth(w), 0);
     budget.textContent = `Braucht ca. ${mine} Suchen im Monat – zusammen mit den anderen ${mine + others} von ${FREE_SEARCHES} gratis.`;
@@ -311,6 +312,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       if (freeCancel.value) params.free_cancel = true;
     }
     params.sources = Object.keys(SOURCES).filter((id) => chosen[groupOf(kind)].has(id) && SOURCES[id].kinds.includes(kind));
+    if (params.flex) params.sources = ['google_flights', ...params.sources.filter((id) => id === 'skyscanner')];
     if (alertLow.value) params.alert_low = true;
     const limit = Number(String(threshold.value).replace(',', '.'));
     if (!(limit > 0)) return fail('Bitte einen Höchstpreis eingeben.');

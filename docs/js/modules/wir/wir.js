@@ -1,9 +1,11 @@
-// „Wir“: gemeinsamer Kalender (mit Müllplan) und Date-Ideen (das Kostenradar wohnt seit 1.8 unter „Geld“)
+// „Wir“: Kalender (mit Müllplan), Date-Ideen, Bucket List und Sport (das Kostenradar wohnt seit 1.8 unter „Geld“)
 import { h, toast } from '../../ui.js';
 import { calendarView } from './calendar.js';
 import { datesView } from './dates.js';
+import { bucketView } from './bucket.js';
+import { sportView } from './sport.js';
 
-const TABS = [['kalender', 'Kalender'], ['dates', 'Date-Ideen']];
+const TABS = [['kalender', 'Kalender'], ['dates', 'Dates'], ['bucket', 'Bucket List'], ['sport', 'Sport']];
 
 export default {
   async mount(root, ctx) {
@@ -13,6 +15,10 @@ export default {
       events: ctx.collection('calendar_events'),
       dateLog: ctx.collection('date_log'),
       dateEvents: ctx.collection('date_events'),
+      dateIdeas: ctx.collection('date_ideas'),
+      bucket: ctx.collection('bucket_items'),
+      sport: ctx.collection('sport_sessions'),
+      steps: ctx.collection('activity_days'),
       settings: ctx.collection('user_settings'),
     };
     w.mySettings = () => w.settings.all().find((s) => s.user_id === me) || w.settings.all().find((s) => !s.user_id) || null;
@@ -26,7 +32,7 @@ export default {
     let tab = ctx.backend.mode === 'demo' ? 'kalender' : (localStorage.getItem('zuhause:wirTab') || 'kalender');
     if (!TABS.some(([id]) => id === tab)) tab = 'kalender';
     let visible = true;
-    const views = { kalender: calendarView(w), dates: datesView(w) };
+    const views = { kalender: calendarView(w), dates: datesView(w), bucket: bucketView(w), sport: sportView(w) };
     const tabBar = h('div', { class: 'subtabs', role: 'tablist', 'aria-label': 'Wir' });
     const content = h('div', { class: 'wir-body' });
     root.append(h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Wir' })), tabBar, content);
@@ -46,8 +52,8 @@ export default {
     }
 
     // Sheets nicht unter der Hand neu zeichnen – nur die Ansicht dahinter
-    const unsubs = [w.events, w.dateLog, w.dateEvents, w.settings].map((c) => c.subscribe(() => render()));
-    await Promise.all(['calendar_events', 'date_log', 'date_events', 'user_settings'].map((t) => ctx.collectionReady(t)));
+    const unsubs = [w.events, w.dateLog, w.dateEvents, w.dateIdeas, w.bucket, w.sport, w.steps, w.settings].map((c) => c.subscribe(() => render()));
+    await Promise.all(['calendar_events', 'date_log', 'date_events', 'date_ideas', 'bucket_items', 'sport_sessions', 'activity_days', 'user_settings'].map((t) => ctx.collectionReady(t)));
     render();
     views.dates.refreshWeather();
 

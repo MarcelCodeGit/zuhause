@@ -195,7 +195,7 @@ export function costsView(w) {
     const dueIn = h('input', { class: 'input', type: 'date', value: it ? nextDue(it) || it.next_due : todayISO() });
     const endIn = h('input', { class: 'input', type: 'date', value: it?.end_date || '' });
     const noteIn = h('input', { class: 'input', value: it?.note || '', maxlength: '200', placeholder: 'optional' });
-    const ivSeg = h('div', { class: 'segmented compact' });
+    const ivSeg = h('div', { class: 'segmented wrap iv-seg' });
     const emojiRow = h('div', { class: 'emoji-pick' });
     const monthly = h('p', { class: 'hint' });
     const drawIv = () => {

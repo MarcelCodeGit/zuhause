@@ -9,6 +9,7 @@ import {
 import { splitText, splitSpeech, previewEntries, speechSupported, listen } from './bulk.js';
 import { learnOrder, createWakeLock, listAsText, shareText } from './trip.js';
 import { STARTER_TEMPLATES } from './templates.js';
+import { switcher } from '../anschaffungen/anschaffungen.js';
 
 const RECENT_LIMIT = 30;
 const LIST_EMOJIS = ['🛒', '🧴', '🏠', '🥖', '🍷', '🎉', '🌿', '🐾', '💊', '🧰', '🎁', '🧺'];
@@ -69,7 +70,7 @@ export default {
     const searchForm = h('form', { class: 'search', role: 'search', onsubmit: (e) => { e.preventDefault(); addFromInput(); } },
       icon('search'), input, clearBtn, micBtn);
     const content = h('div', { class: 'shop-content' });
-    root.append(header, searchForm, content);
+    root.append(header, switcher(ctx, 'alltag'), searchForm, content);
 
     const syncInputButtons = () => { clearBtn.hidden = !query; if (micBtn) micBtn.hidden = Boolean(query); };
     input.addEventListener('input', () => { query = input.value; syncInputButtons(); render(); });

@@ -265,7 +265,7 @@ end $$;
 -- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
 create or replace function public.schema_version()
 returns int language sql immutable set search_path = ''
-as $$ select 17 $$;
+as $$ select 21 $$;
 
 create or replace function public.bump_api_usage(p_month text, p_n int default 1)
 returns int
@@ -776,5 +776,221 @@ begin
         execute format('alter publication supabase_realtime add table public.%I', t);
       end if;
     end loop;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 9. „Lernen“: Fortschritt je Person und Lektion (Version 1.9) – nur für sich selbst sichtbar
+-- =====================================================================
+create table if not exists public.learn_progress (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  lesson       text not null check (char_length(lesson) between 1 and 40),
+  status       text not null default 'started' check (status in ('started', 'done')),
+  score        int check (score is null or score between 0 and 100),
+  answers      jsonb not null default '{}'::jsonb check (jsonb_typeof(answers) = 'object' and pg_column_size(answers) < 6000),
+  cards        jsonb not null default '{}'::jsonb check (jsonb_typeof(cards) = 'object' and pg_column_size(cards) < 4000),
+  note         text not null default '' check (char_length(note) <= 3000),
+  done_at      timestamptz,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (user_id, lesson)
+);
+create index if not exists learn_progress_user_idx on public.learn_progress(user_id);
+alter table public.learn_progress enable row level security;
+drop trigger if exists learn_progress_touch on public.learn_progress;
+create trigger learn_progress_touch before update on public.learn_progress for each row execute function public.touch_updated_at();
+drop policy if exists learn_progress_own on public.learn_progress;
+create policy learn_progress_own on public.learn_progress for all to authenticated
+  using (user_id = auth.uid() and public.is_member(household_id))
+  with check (user_id = auth.uid() and public.is_member(household_id));
+grant select, insert, update, delete on public.learn_progress to authenticated;
+grant all on public.learn_progress to service_role;
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'learn_progress') then
+    alter publication supabase_realtime add table public.learn_progress;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 10. Eigene Date-Ideen (Version 1.10) – für beide im Haushalt sichtbar
+-- =====================================================================
+create table if not exists public.date_ideas (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  created_by   uuid default auth.uid() references auth.users(id) on delete set null,
+  title        text not null check (char_length(title) between 1 and 120),
+  emoji        text not null default '💡' check (char_length(emoji) <= 16),
+  category     text not null default 'genuss' check (category in ('aktiv', 'sport', 'natur', 'kultur', 'genuss', 'wellness', 'abenteuer', 'zuhause')),
+  place        text not null default '' check (char_length(place) <= 80),
+  description  text not null default '' check (char_length(description) <= 500),
+  link         text check (link is null or (char_length(link) <= 500 and link ~ '^https://')),
+  budget       int not null default 1 check (budget between 0 and 3),
+  hours        numeric(4, 1) check (hours is null or (hours > 0 and hours <= 72)),
+  indoor       boolean not null default false,
+  season       text not null default 'all' check (season in ('all', 'warm', 'summer', 'winter', 'advent')),
+  in_rotation  boolean not null default true,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists date_ideas_household_idx on public.date_ideas(household_id);
+alter table public.date_ideas enable row level security;
+drop trigger if exists date_ideas_touch on public.date_ideas;
+create trigger date_ideas_touch before update on public.date_ideas for each row execute function public.touch_updated_at();
+drop policy if exists date_ideas_all on public.date_ideas;
+create policy date_ideas_all on public.date_ideas for all to authenticated
+  using (public.is_member(household_id)) with check (public.is_member(household_id));
+grant select, insert, update, delete on public.date_ideas to authenticated;
+grant all on public.date_ideas to service_role;
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'date_ideas') then
+    alter publication supabase_realtime add table public.date_ideas;
+  end if;
+end $$;
+
+-- =====================================================================
+-- 11. Anschaffungen, Bucket List, Sport (Version 1.11) – für beide im Haushalt
+-- =====================================================================
+create table if not exists public.wishlist_items (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  wanted_by     uuid references auth.users(id) on delete set null,
+  title         text not null check (char_length(title) between 1 and 120),
+  kind          text not null default 'must' check (kind in ('must', 'wish')),
+  room          text not null default 'sonstiges' check (char_length(room) between 1 and 30),
+  price         numeric(10, 2) check (price is null or (price >= 0 and price < 1000000)),
+  link          text check (link is null or (char_length(link) <= 500 and link ~ '^https://')),
+  note          text not null default '' check (char_length(note) <= 500),
+  status        text not null default 'open' check (status in ('open', 'bought')),
+  bought_at     date,
+  bought_price  numeric(10, 2) check (bought_price is null or (bought_price >= 0 and bought_price < 1000000)),
+  position      int not null default 0,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists wishlist_items_household_idx on public.wishlist_items(household_id);
+
+create table if not exists public.bucket_items (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  title         text not null check (char_length(title) between 1 and 120),
+  emoji         text not null default '🌟' check (char_length(emoji) <= 16),
+  category      text not null default 'erleben' check (category in ('reisen', 'erleben', 'abenteuer', 'lernen', 'zuhause', 'sonstiges')),
+  description   text not null default '' check (char_length(description) <= 800),
+  target_year   int check (target_year is null or target_year between 2000 and 2100),
+  steps         jsonb not null default '[]'::jsonb check (jsonb_typeof(steps) = 'array' and pg_column_size(steps) < 4000),
+  status        text not null default 'open' check (status in ('open', 'done')),
+  done_on       date,
+  done_note     text not null default '' check (char_length(done_note) <= 800),
+  rating        int check (rating is null or rating between 1 and 5),
+  position      int not null default 0,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists bucket_items_household_idx on public.bucket_items(household_id);
+
+create table if not exists public.sport_sessions (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day           date not null,
+  type          text not null check (char_length(type) between 1 and 20),
+  minutes       int check (minutes is null or minutes between 1 and 1440),
+  distance_km   numeric(6, 2) check (distance_km is null or (distance_km >= 0 and distance_km < 10000)),
+  together      boolean not null default false,
+  note          text not null default '' check (char_length(note) <= 300),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists sport_sessions_household_idx on public.sport_sessions(household_id, day);
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['wishlist_items', 'bucket_items', 'sport_sessions'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);
+    execute format('create trigger %I before update on public.%I for each row execute function public.touch_updated_at()', t || '_touch', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('grant all on public.%I to service_role', t);
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+       and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+drop policy if exists wishlist_items_all on public.wishlist_items;
+create policy wishlist_items_all on public.wishlist_items for all to authenticated
+  using (public.is_member(household_id)) with check (public.is_member(household_id));
+drop policy if exists bucket_items_all on public.bucket_items;
+create policy bucket_items_all on public.bucket_items for all to authenticated
+  using (public.is_member(household_id)) with check (public.is_member(household_id));
+-- Sport: beide sehen alles (gemeinsame Ziele), eintragen/ändern nur die eigenen Einheiten
+drop policy if exists sport_sessions_select on public.sport_sessions;
+create policy sport_sessions_select on public.sport_sessions for select to authenticated using (public.is_member(household_id));
+drop policy if exists sport_sessions_write on public.sport_sessions;
+create policy sport_sessions_write on public.sport_sessions for insert to authenticated with check (public.is_member(household_id) and user_id = auth.uid());
+drop policy if exists sport_sessions_update on public.sport_sessions;
+create policy sport_sessions_update on public.sport_sessions for update to authenticated using (public.is_member(household_id) and user_id = auth.uid()) with check (public.is_member(household_id) and user_id = auth.uid());
+drop policy if exists sport_sessions_delete on public.sport_sessions;
+create policy sport_sessions_delete on public.sport_sessions for delete to authenticated using (public.is_member(household_id) and user_id = auth.uid());
+
+-- =====================================================================
+-- 12. Schritte je Tag (Version 1.12) – nur für die eigene Person sichtbar
+--     Die Begleit-App „Zuhause Sync“ schreibt steps, die Web-App nur steps_manual.
+-- =====================================================================
+create table if not exists public.activity_days (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null references public.households(id) on delete cascade,
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day           date not null,
+  steps         int not null default 0 check (steps between 0 and 200000),
+  steps_phone   int check (steps_phone is null or steps_phone between 0 and 200000),
+  steps_health  int check (steps_health is null or steps_health between 0 and 200000),
+  steps_manual  int check (steps_manual is null or steps_manual between 0 and 200000),
+  synced_at     timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (user_id, day)
+);
+alter table public.activity_days enable row level security;
+drop trigger if exists activity_days_touch on public.activity_days;
+create trigger activity_days_touch before update on public.activity_days for each row execute function public.touch_updated_at();
+
+-- Ein späterer Abgleich mit weniger Daten (z. B. App neu installiert) darf den Tag nicht verkleinern
+create or replace function public.activity_days_keep_max() returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.steps := greatest(new.steps, old.steps);
+  return new;
+end $$;
+drop trigger if exists activity_days_max on public.activity_days;
+create trigger activity_days_max before update on public.activity_days for each row execute function public.activity_days_keep_max();
+
+drop policy if exists activity_days_own on public.activity_days;
+create policy activity_days_own on public.activity_days for all to authenticated
+  using (user_id = auth.uid() and public.is_member(household_id))
+  with check (user_id = auth.uid() and public.is_member(household_id));
+grant select, insert, update, delete on public.activity_days to authenticated;
+grant all on public.activity_days to service_role;
+
+-- Trainings von der Uhr: external_id verhindert Doppel-Import, steps = Schritte während der Einheit
+alter table public.sport_sessions add column if not exists external_id text check (external_id is null or char_length(external_id) between 1 and 80);
+alter table public.sport_sessions add column if not exists steps int check (steps is null or steps between 0 and 200000);
+create unique index if not exists sport_sessions_external_idx on public.sport_sessions(user_id, external_id);
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'activity_days') then
+    alter publication supabase_realtime add table public.activity_days;
   end if;
 end $$;

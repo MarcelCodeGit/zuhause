@@ -126,3 +126,23 @@ export const HOMES = {
   biberach: { label: 'Biberach', ll: [48.0980, 9.7890] },
   kaufbeuren: { label: 'Kaufbeuren', ll: [47.8800, 10.6220] },
 };
+
+// ---------- Eigene Ideen (Tabelle date_ideas) ----------
+export const SEASONS = {
+  all: { label: 'Ganzjährig', m: null },
+  warm: { label: 'Frühling–Herbst', m: WARM },
+  summer: { label: 'Sommer', m: SUMMER },
+  winter: { label: 'Winter', m: WINTER },
+  advent: { label: 'Advent', m: ADVENT },
+};
+export const OWN_EMOJIS = ['💡', '🍝', '🍣', '🎬', '🎲', '🧁', '🍷', '🚶', '🚴', '🏊', '⛰️', '🌅', '📸', '🎨', '🎶', '🛶', '🏕️', '💆', '🧩', '✈️'];
+
+// Zeile aus date_ideas → Idee im selben Format wie IDEAS
+export function ownIdea(row) {
+  return {
+    key: `own:${row.id}`, id: row.id, own: true, by: row.created_by || null,
+    t: row.title, e: row.emoji || '💡', p: row.place || '', ll: null, c: row.category || 'genuss',
+    m: SEASONS[row.season]?.m || null, i: Boolean(row.indoor), b: row.budget ?? 1, h: row.hours ? Number(row.hours) : null,
+    x: row.description || '', q: row.place ? `${row.title} ${row.place}` : null, link: row.link || null, rot: row.in_rotation !== false,
+  };
+}

@@ -13,9 +13,12 @@
 export const MODULES = [
   { id: 'einkauf', title: 'Einkauf', icon: 'cart', tagline: '', load: () => import('./shopping/shopping.js') },
   { id: 'kueche', title: 'Küche', icon: 'pot', tagline: 'Was kochen wir heute?', load: () => import('./kitchen/kitchen.js') },
-  { id: 'wir', title: 'Wir', icon: 'heart', tagline: 'Kalender & Date-Ideen', load: () => import('./wir/wir.js') },
+  { id: 'wir', title: 'Wir', icon: 'heart', tagline: 'Kalender, Dates, Bucket List & Sport', load: () => import('./wir/wir.js') },
   { id: 'geld', title: 'Geld', icon: 'wallet', tagline: 'Konto, Sparen & Steuer', load: () => import('./geld/geld.js') },
   { id: 'reisen', title: 'Reisen', icon: 'plane', tagline: 'Preise & Ziele im Blick', load: () => import('./travel/travel.js') },
   // { id: 'vorlage', title: 'Vorlage', icon: 'list', load: () => import('./vorlage/vorlage.js') },
+  // Ohne eigenen Tab (parent = welcher Tab leuchtet)
+  { id: 'anschaffungen', title: 'Anschaffungen', icon: 'cart', tagline: 'Must-haves & Wünsche für die Wohnung', hidden: true, parent: 'einkauf', load: () => import('./anschaffungen/anschaffungen.js') },
+  { id: 'lernen', title: 'Lernen', icon: 'sparkle', tagline: 'Jede Woche ein Thema', hidden: true, parent: 'mehr', load: () => import('./lernen/lernen.js') },
   { id: 'mehr', title: 'Mehr', icon: 'more', tagline: 'Haushalt & Einstellungen', load: () => import('./settings/settings.js') },
 ];

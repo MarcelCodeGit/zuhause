@@ -5,6 +5,8 @@ import { BLS_SOURCE, loadFoods, searchFoods, foodByCode } from './foods.js';
 import {
   SLOTS, SLOT_ORDER, DEFAULT_GOALS, addDaysISO, dayLabel, nutritionOf, recipeEmoji, round1,
 } from './common.js';
+import { dayTarget, stepsOf } from '../body/energy.js';
+import { bodyOf, openBody } from '../body/profile.js';
 
 const OFF = 'https://world.openfoodfacts.org';
 const MACROS = [
@@ -24,6 +26,29 @@ export function nutritionView(k) {
   const myRows = () => k.log.all().filter((r) => !r.user_id || r.user_id === k.me);
   const goals = () => ({ ...DEFAULT_GOALS, ...(k.mySettings()?.settings?.goals || {}) });
 
+  const stepRow = (d) => k.steps.all().find((r) => r.day === d && (!r.user_id || r.user_id === k.me));
+  const targetOf = (d) => dayTarget({ body: bodyOf(k.mySettings()), fixed: goals().kcal, day: d, steps: stepsOf(stepRow(d)), sessions: k.sport.all().filter((s) => s.day === d && s.user_id === k.me) });
+  const editBody = () => openBody({ mySettings: k.mySettings, saveSettings: k.saveSettings, fixedKcal: goals().kcal });
+
+  // Woher kommt das Tagesziel? Grundlage + Schritte + Sport
+  function energyCard(t) {
+    const de = (x) => Math.round(x).toLocaleString('de-DE');
+    if (!t.ready) {
+      return h('button', { class: 'card energy-setup', type: 'button', onclick: editBody },
+        h('span', { class: 'emoji', text: '🔥' }), h('span', { class: 'grow' }, h('div', { class: 'title', text: 'Schritte und Sport anrechnen' }), h('div', { class: 'sub', text: 'Einmal Körperdaten eingeben, dann wächst dein Tagesziel mit deiner Bewegung.' })), icon('right'));
+    }
+    const part = (e, l, v) => h('div', { class: 'ec-part' }, h('span', { text: `${e} ${l}` }), h('b', { text: v }));
+    const scaled = (x) => `+${de(x * t.share)}`;
+    return h('div', { class: 'card energy-card' },
+      h('div', { class: 'meal-head' }, h('h3', { class: 'section-title', text: `Tagesziel ${de(t.kcal)} kcal` }), h('button', { class: 'link-btn', type: 'button', text: 'Körperdaten', onclick: editBody })),
+      h('div', { class: 'ec-parts' },
+        part(t.auto ? '🧍' : '🎯', t.auto ? 'Basis' : 'Festes Ziel', de(t.base)),
+        part('👟', `${de(t.act.steps)} Schritte`, scaled(t.act.walk)),
+        part('🏃', 'Sport', scaled(t.act.sport))),
+      t.act.inSport ? h('p', { class: 'hint', text: `Davon ${de(t.act.inSport)} Schritte beim Sport. Sie zählen nur dort, nicht doppelt.` }) : null,
+      t.share < 1 ? h('p', { class: 'hint', text: `Bewegung wird zu ${Math.round(t.share * 100)} % angerechnet.` }) : null);
+  }
+
   function ring(value, goal, label, unit, cls) {
     const pct = goal > 0 ? value / goal : 0;
     const r = 30;
@@ -39,7 +64,8 @@ export function nutritionView(k) {
   function draw() {
     const rows = myRows().filter((r) => r.day === day);
     const sum = sumOf(rows);
-    const g = goals();
+    const t = targetOf(day);
+    const g = { ...goals(), kcal: t.kcal };
     const planned = k.plan.all().filter((e) => e.day === day && e.recipe_id && k.recipes.get(e.recipe_id))
       .filter((e) => !rows.some((r) => r.recipe_id === e.recipe_id && r.meal === e.slot));
     const left = Math.round(g.kcal - sum.kcal);
@@ -54,6 +80,7 @@ export function nutritionView(k) {
         h('div', { class: 'nutri-left' },
           h('span', { text: left >= 0 ? `Noch ${left} kcal frei` : `${-left} kcal über dem Ziel` }),
           h('button', { class: 'link-btn', type: 'button', text: 'Ziele', onclick: openGoals }))),
+      energyCard(t),
       planned.length ? h('div', { class: 'card planned' },
         h('div', { class: 'hint', style: { marginBottom: '6px' }, text: 'Im Wochenplan:' }),
         planned.map((e) => {
@@ -85,6 +112,8 @@ export function nutritionView(k) {
     const g = goals();
     const days = Array.from({ length: 7 }, (_, i) => addDaysISO(todayISO(), i - 6));
     const all = myRows();
+    const targets = days.map((d) => targetOf(d).kcal);
+    g.kcal = Math.round(targets.reduce((a, b) => a + b, 0) / targets.length);
     const sums = days.map((d) => sumOf(all.filter((r) => r.day === d)));
     const logged = sums.filter((s) => s.kcal > 0);
     if (logged.length < 2) return null;
@@ -95,7 +124,7 @@ export function nutritionView(k) {
     sums.forEach((s, i) => {
       const x = i * (bw + gap);
       const top = y(s.kcal);
-      const cls = s.kcal === 0 ? 'empty' : s.kcal > g.kcal * 1.08 ? 'over' : 'ok';
+      const cls = s.kcal === 0 ? 'empty' : s.kcal > targets[i] * 1.08 ? 'over' : 'ok';
       bars += `<rect class="b ${cls}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw}" height="${Math.max(0, H - 18 - top).toFixed(1)}" rx="6"/>`;
       bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${new Date(days[i] + 'T12:00').toLocaleDateString('de-DE', { weekday: 'narrow' })}</text>`;
     });
@@ -354,6 +383,7 @@ export function nutritionView(k) {
       body: [
         h('p', { class: 'hint', style: { marginTop: 0 }, text: 'Nur für dich sichtbar. Richtwerte: Erwachsene brauchen meist 1.800–2.600 kcal; für Muskelaufbau etwa 1,6–2 g Eiweiß pro kg Körpergewicht.' }),
         field('kcal', 'Kalorien (kcal)'),
+        bodyOf(k.mySettings()) && bodyOf(k.mySettings()).mode !== 'fix' ? h('p', { class: 'hint', text: 'Dein Kalorienziel wird gerade aus den Körperdaten berechnet. Dieser feste Wert gilt erst, wenn du dort „Mein festes Ziel“ wählst.' }) : null,
         h('div', { class: 'row' }, field('protein', 'Eiweiß (g)'), field('carbs', 'Kohlenhydrate (g)')),
         field('fat', 'Fett (g)'),
         h('label', { class: 'field' }, h('span', { text: 'Körpergewicht (optional)' }), h('div', { class: 'row', style: { alignItems: 'center' } }, weight,
@@ -372,7 +402,9 @@ export function nutritionView(k) {
             out[key] = v;
           }
           const kg = Number(String(weight.value).replace(',', '.'));
-          k.saveSettings({ goals: out, weight: kg >= 30 && kg <= 250 ? kg : null });
+          const b = bodyOf(k.mySettings());
+          const okKg = kg >= 30 && kg <= 250;
+          k.saveSettings({ goals: out, weight: okKg ? kg : null, ...(b && okKg ? { body: { ...b, kg } } : {}) });
           sheet.close();
         } }),
       ],

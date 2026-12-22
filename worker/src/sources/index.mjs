@@ -25,10 +25,12 @@ const FALLBACK = { flight: 'google_flights', explore: 'google_explore' };
 // Welche Quellen fragt dieser Wächter ab? (alte Wächter ohne Auswahl: nur Google)
 export function sourcesFor(watch) {
   // Flexible Daten: nur Googles Kalender (prüft den besten Termin selbst genau nach)
-  if (watch.kind === 'flight' && watch.params?.flex) return ['google_calendar'];
-  const fits = (id) => SOURCES[id] && SOURCES[id].kinds.includes(watch.kind) && id !== 'google_calendar'
-    // Skyscanner kennt keinen Gepäckfilter – mit Trolley zählt nur Google (Gebühren inklusive)
-    && !(id === 'skyscanner' && watch.params?.bags > 0);
+  // Flexible Daten: Googles Kalender findet den Termin; Skyscanner prüft denselben Termin auf Wunsch nach
+  if (watch.kind === 'flight' && watch.params?.flex) {
+    return ['google_calendar', ...(Array.isArray(watch.params?.sources) && watch.params.sources.includes('skyscanner') ? ['skyscanner'] : [])];
+  }
+  // Skyscanner kennt keinen Gepäckfilter – mit Trolley läuft es nur als Vergleich mit (info, kein Alarm)
+  const fits = (id) => SOURCES[id] && SOURCES[id].kinds.includes(watch.kind) && id !== 'google_calendar';
   const wanted = Array.isArray(watch.params?.sources) ? [...new Set(watch.params.sources.filter(fits))] : [];
   if (wanted.length) return wanted;
   return [FALLBACK[watch.kind] || 'google_hotels'];

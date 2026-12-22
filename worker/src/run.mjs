@@ -9,6 +9,7 @@ import {
 } from './evaluate.mjs';
 import { createPusher } from './push.mjs';
 import { isReminderTime, isDatesTime, sendReminders, runDates } from './wir.mjs';
+import { runLearn } from './learn.mjs';
 
 export async function main({
   env = process.env,
@@ -42,6 +43,7 @@ export async function main({
   }
   if (isDatesTime(now())) {
     try { await runDates({ ...helpers, call: budgetedCall({ cfg, db, fetchImpl, now }) }); } catch (e) { log(`⚠️  Date-Ideen übersprungen: ${e.message}`); }
+    try { await runLearn(helpers); } catch (e) { log(`⚠️  Lern-Erinnerung übersprungen: ${e.message} (Tipp: supabase/schema.sql nach Updates erneut ausführen)`); }
   }
   return code;
 }
@@ -87,6 +89,7 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
 
     // Alle gewählten Quellen abfragen
     const results = [];
+    ctx.flexBest = null;
     for (const id of sourcesFor(watch)) {
       const source = SOURCES[id];
       try {
@@ -118,7 +121,8 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
     }
 
     stats.checked++;
-    const best = answered.filter((r) => r.price != null).sort((a, b) => a.price - b.price)[0] || null;
+    // Preise „nur zum Vergleich“ (Skyscanner ohne Gepäckgebühren) lösen keinen Alarm aus
+    const best = answered.filter((r) => r.price != null && !r.info).sort((a, b) => a.price - b.price)[0] || null;
     const decision = decide(watch, best ? best.price : null, now());
     const patch = {
       ...decision.patch,
@@ -135,7 +139,7 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
         best_dates: answered.find((r) => r.best)?.best || null,
         sources: results.map((r) => ({
           source: r.source, price: r.price ?? null, title: r.title || null, detail: r.detail || null,
-          link: r.link || null, via: r.via || null, error: r.error || null,
+          link: r.link || null, via: r.via || null, error: r.error || null, ...(r.info ? { info: true } : {}),
         })),
       },
     };

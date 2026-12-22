@@ -20,9 +20,8 @@ test('Gepäck: Trolley pro Person geht als bags an Google, höchstens so viele w
   assert.match(r.detail, /mit Handgepäck-Trolley/);
 });
 
-test('Gepäck: Skyscanner fällt weg, weil es keine Gepäckgebühren kennt', () => {
-  assert.deepEqual(sourcesFor(flight({ sources: ['google_flights', 'skyscanner'], bags: 2 })), ['google_flights']);
-  assert.deepEqual(sourcesFor(flight({ sources: ['skyscanner'], bags: 1 })), ['google_flights']);
+test('Gepäck: Skyscanner läuft mit Trolley weiter mit – nur als Vergleich (siehe Lauf-Test)', () => {
+  assert.deepEqual(sourcesFor(flight({ sources: ['google_flights', 'skyscanner'], bags: 2 })), ['google_flights', 'skyscanner']);
   assert.deepEqual(sourcesFor(flight({ sources: ['google_flights', 'skyscanner'] })), ['google_flights', 'skyscanner']);
 });
 
@@ -40,7 +39,9 @@ test('Googles Preisverlauf: Sekunden → Millisekunden, sortiert, auf 60 Punkte 
 });
 
 test('Flexible Daten: nur der Kalender, abgelaufen erst nach dem Zeitraum', () => {
-  assert.deepEqual(sourcesFor(flex({}, { sources: ['google_flights', 'skyscanner'] })), ['google_calendar']);
+  assert.deepEqual(sourcesFor(flex({}, { sources: ['google_flights', 'skyscanner'] })), ['google_calendar', 'skyscanner']);
+  assert.deepEqual(sourcesFor(flex({}, { sources: ['google_flights'] })), ['google_calendar']);
+  assert.deepEqual(sourcesFor(flex()), ['google_calendar']);
   assert.ok(!isExpired(flex(), new Date('2027-05-20T10:00:00Z')));
   assert.ok(isExpired(flex(), new Date('2027-05-31T10:00:00Z')));
   assert.ok(isExpired(flex({ end: null }), new Date('2027-01-01T10:00:00Z')));
@@ -110,9 +111,32 @@ test('Kalender ohne Treffer: kein Preis, keine zweite Suche', async () => {
   const calls = [];
   const ctx = { now: () => Date.parse('2027-01-04T06:00:00Z'), cache: { get: async () => null, set: async () => {} }, async call(p) { calls.push(p); return { json: { prices: [] }, empty: false }; } };
   const r = await googleCalendar(flex(), ctx);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 3, 'bei leerer Strecke werden bis zu 3 Strecken in einer Prüfung versucht');
+  assert.ok(calls.every((c) => c.engine === 'google_flights_calendar'));
   assert.equal(r.price, null);
   assert.match(r.detail, /keine Flüge/);
+  assert.equal(Object.keys(r.calendar.__empty).length, 3);
+  // nächste Prüfung: die 3 leeren Strecken werden übersprungen, nur die vierte wird gefragt
+  calls.length = 0;
+  await googleCalendar({ ...flex(), last_result: { calendar: r.calendar } }, ctx);
+  assert.equal(calls.length, 1);
+  assert.ok(!Object.keys(r.calendar.__empty).includes(`${calls[0].departure_id}-PMI`));
+});
+
+test('Leere Strecke (kein Direktflug) → gleich die nächste Strecke, dann genaue Suche', async () => {
+  const calls = [];
+  const ctx = { now: () => Date.parse('2027-01-04T06:00:00Z'), cache: { get: async () => null, set: async () => {} }, async call(p) {
+    calls.push(p);
+    if (p.engine === 'google_flights_calendar') return calls.length === 1 ? { json: { prices: [] }, empty: false } : { json: fixture('flights-calendar.json'), empty: false };
+    return { json: fixture('flights-history.json'), empty: false };
+  } };
+  const r = await googleCalendar(flex({}, { stops: '1' }), ctx);
+  assert.equal(calls.length, 3, 'leer, Treffer, genaue Suche');
+  assert.notEqual(calls[0].departure_id, calls[1].departure_id);
+  assert.equal(calls[2].engine, 'google_flights');
+  assert.ok(r.best && r.best.route === `${calls[1].departure_id}-PMI`);
+  assert.equal(Object.keys(r.calendar.__empty).length, 1);
+  assert.equal(r.price != null, true);
 });
 
 test('Lauf mit flexiblem Wächter: Kalender, bester Termin und Preisverlauf landen im Ergebnis', async () => {
@@ -120,7 +144,7 @@ test('Lauf mit flexiblem Wächter: Kalender, bester Termin und Preisverlauf land
   const db = fakeDb({
     travel_watches: [{ id: 'wFlex', household_id: 'hA', kind: 'flight', title: 'MUC/STR/FMM/FDH → PMI', threshold: 200, currency: 'EUR', check_every_hours: 24, active: true,
       next_check_at: '2027-01-04T05:00:00.000Z', best_price: null, last_notified_price: null,
-      params: { from: 'MUC,STR,FMM,FDH', to: 'PMI', flex: { start: '2027-05-01', end: '2027-05-31', nights: 7 }, adults: 2, bags: 2, sources: ['google_flights', 'skyscanner'] } }],
+      params: { from: 'MUC,STR,FMM,FDH', to: 'PMI', flex: { start: '2027-05-01', end: '2027-05-31', nights: 7 }, adults: 2, bags: 2, sources: ['google_flights'] } }],
     price_points: [], api_usage: [], push_subscriptions: [],
   });
   const fetchImpl = fakeFetch((q) => ({ body: fixture(q.engine === 'google_flights_calendar' ? 'flights-calendar.json' : 'flights-history.json') }));
@@ -133,4 +157,39 @@ test('Lauf mit flexiblem Wächter: Kalender, bester Termin und Preisverlauf land
   assert.ok(Object.values(w.last_result.calendar)[0].prices.length > 20);
   assert.deepEqual(fetchImpl.calls.map((c) => c.engine), ['google_flights_calendar', 'google_flights']);
   assert.equal(db.tables.api_usage[0].searches, 2);
+});
+
+const ENGINE_FIXTURE = { google_flights_calendar: 'flights-calendar.json', google_flights: 'flights-history.json', skyscanner_autocomplete: 'skyscanner-autocomplete.json', skyscanner_flights: 'skyscanner-flights.json' };
+
+test('Flexibel + Skyscanner: prüft den Kalender-Termin dort nach; mit Trolley nur als Vergleich ohne Alarm', async () => {
+  const T = new Date('2027-01-04T06:00:00Z');
+  const mk = (bags) => fakeDb({
+    travel_watches: [{ id: 'wS', household_id: 'hA', kind: 'flight', title: 'FRA → PMI', threshold: 9999, currency: 'EUR', check_every_hours: 24, active: true,
+      next_check_at: '2027-01-04T05:00:00.000Z', best_price: null, last_notified_price: null,
+      params: { from: 'FRA', to: 'PMI', flex: { start: '2027-05-01', end: '2027-05-31', nights: 7 }, adults: 2, ...(bags ? { bags: 2 } : {}), sources: ['google_flights', 'skyscanner'] } }],
+    price_points: [], api_usage: [], push_subscriptions: [], provider_cache: [],
+  });
+  for (const bags of [true, false]) {
+    const db = mk(bags);
+    const fetchImpl = fakeFetch((q) => ({ body: fixture(ENGINE_FIXTURE[q.engine]) }));
+    assert.equal(await main({ env: ENV, db, fetchImpl, send: { send: async () => {} }, now: () => T, log: () => {} }), 0);
+    const engines = fetchImpl.calls.map((c) => c.engine);
+    assert.deepEqual(engines.slice(0, 2), ['google_flights_calendar', 'google_flights']);
+    const sky = fetchImpl.calls.find((c) => c.engine === 'skyscanner_flights');
+    assert.ok(sky, 'Skyscanner wurde gefragt');
+    assert.equal(sky.outbound_date, '2027-05-14', 'gleicher Termin wie im Kalender');
+    assert.equal(sky.return_date, '2027-05-21');
+    const w = db.tables.travel_watches[0];
+    const s = w.last_result.sources.find((x) => x.source === 'skyscanner');
+    assert.ok(s && s.price > 0, 'Skyscanner-Preis im Ergebnis');
+    if (bags) {
+      assert.equal(s.info, true);
+      assert.match(s.detail, /ohne Gepäck/);
+      assert.equal(w.last_result.source, 'google_calendar', 'Vergleichspreis zählt nicht für Schwelle und Bestpreis');
+      assert.equal(w.last_price, 189);
+    } else {
+      assert.equal(s.info, undefined);
+      assert.equal(w.last_price, Math.min(189, s.price));
+    }
+  }
 });

@@ -20,6 +20,8 @@ export default {
       pantry: ctx.collection('pantry_items'),
       log: ctx.collection('food_log'),
       settings: ctx.collection('user_settings'),
+      sport: ctx.collection('sport_sessions'),
+      steps: ctx.collection('activity_days'),
     };
     let tab = ctx.backend.mode === 'demo' ? 'rezepte' : (localStorage.getItem('zuhause:kitchenTab') || 'rezepte');
     if (!TABS.some(([id]) => id === tab)) tab = 'rezepte';
@@ -90,10 +92,10 @@ export default {
       ctx.setBadge?.('kueche', soon || 0);
     }
 
-    const unsubs = [k.recipes, k.plan, k.pantry, k.log, k.settings].map((c) => c.subscribe(() => render()));
+    const unsubs = [k.recipes, k.plan, k.pantry, k.log, k.settings, k.sport, k.steps].map((c) => c.subscribe(() => render()));
     // Nährwerte im Hintergrund laden, danach Badges/kcal zeigen
     loadFoods().then(() => render()).catch(() => {});
-    await Promise.all(['recipes', 'meal_plan', 'pantry_items', 'food_log', 'user_settings'].map((t) => ctx.collectionReady(t)));
+    await Promise.all(['recipes', 'meal_plan', 'pantry_items', 'food_log', 'user_settings', 'sport_sessions', 'activity_days'].map((t) => ctx.collectionReady(t)));
     render();
 
     function handleParams(params) {

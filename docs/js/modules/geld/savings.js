@@ -170,7 +170,7 @@ export function savingsView(g) {
     const monthlyIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', min: '0', step: '5', value: it ? String(it.monthly) : '', placeholder: '0' });
     const rateIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', step: '0.1', min: '-20', max: '20', value: String(it ? num(it.rate) : KINDS[kind].rate) });
     const noteIn = h('input', { class: 'input', value: it?.note || '', maxlength: '200', placeholder: 'z. B. Bank, ETF-Name' });
-    const kindSeg = h('div', { class: 'segmented compact' });
+    const kindSeg = h('div', { class: 'segmented wrap' });
     const ownSeg = h('div', { class: 'segmented compact' });
     const emojiRow = h('div', { class: 'emoji-pick' });
     const hint = h('p', { class: 'hint' });

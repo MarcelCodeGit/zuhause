@@ -214,6 +214,7 @@ function renderShell() {
   };
 
   for (const mod of MODULES) {
+    if (mod.hidden) continue; // Bereiche ohne eigenen Tab (z. B. „Lernen“ – erreichbar über „Mehr“)
     const badge = h('span', { class: 'badge', hidden: true });
     badges.set(mod.id, badge);
     const tab = h('button', { class: 'tab', type: 'button', dataset: { id: mod.id }, onclick: () => navigate(`#/${mod.id}`) },
@@ -226,7 +227,7 @@ function renderShell() {
   async function activate(id, params) {
     const mod = MODULES.find((m) => m.id === id) || MODULES[0];
     for (const tab of tabbar.children) {
-      if (tab.dataset.id === mod.id) tab.setAttribute('aria-current', 'page');
+      if (tab.dataset.id === (mod.parent || mod.id)) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
     if (active && active !== mod.id) {

@@ -2,6 +2,8 @@
 import { h, icon, toast, openSheet, confirmDialog, todayISO, fill } from '../../ui.js';
 import { euro } from '../wir/common.js';
 import { PROFILES, CATEGORIES, CAT_BY_ID, amountOf, summarize, WISO_BASE, pauschbetrag, pendlerPerDay, homeofficeRule } from './tax-rules.js';
+import { parseReceipt, prefillMeta } from './receipt.js';
+import { recognize } from '../wir/ocr.js';
 
 const num = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
 const fmtDay = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : '');
@@ -48,6 +50,7 @@ export function taxView(g) {
       h('p', { class: 'ch-msg', text: heroMsg }),
       h('div', { class: 'ch-actions' },
         h('button', { class: 'btn light small', type: 'button', onclick: () => pickCategory() }, icon('plus'), 'Kosten eintragen'),
+        h('button', { class: 'btn light small', type: 'button', onclick: () => scanReceipt() }, icon('camera'), 'Beleg scannen'),
         h('button', { class: 'btn light ghosty small', type: 'button', onclick: () => cheatSheet(s, profile) }, icon('list'), 'WISO-Spickzettel')));
 
     const intro = h('details', { class: 'card tax-intro' }, h('summary', { text: `So zählt es bei dir: ${P.label}` }), h('p', { class: 'hint', text: P.intro }));
@@ -111,13 +114,13 @@ export function taxView(g) {
     });
   }
 
-  function editEntry(c, it = null) {
-    const meta = { ...(it?.meta || {}) };
+  function editEntry(c, it = null, pre = null) {
+    const meta = { ...(it?.meta || pre?.meta || {}) };
     const inputs = {};
     const preview = h('div', { class: 'tax-preview' });
-    const titleIn = h('input', { class: 'input', value: it?.title || '', maxlength: '120', placeholder: c.single ? c.label : 'z. B. Fachbuch Biochemie' });
-    const dayIn = h('input', { class: 'input', type: 'date', value: it?.day || (year === thisYear ? todayISO() : `${year}-12-31`), min: `${year}-01-01`, max: `${year}-12-31` });
-    const receiptIn = h('input', { type: 'checkbox', checked: it ? !!it.has_receipt : false });
+    const titleIn = h('input', { class: 'input', value: it?.title || pre?.title || '', maxlength: '120', placeholder: c.single ? c.label : 'z. B. Fachbuch Biochemie' });
+    const dayIn = h('input', { class: 'input', type: 'date', value: it?.day || pre?.day || (year === thisYear ? todayISO() : `${year}-12-31`), min: `${year}-01-01`, max: `${year}-12-31` });
+    const receiptIn = h('input', { type: 'checkbox', checked: it ? !!it.has_receipt : Boolean(pre?.has_receipt) });
     const noteIn = h('input', { class: 'input', value: it?.note || '', maxlength: '300', placeholder: 'optional' });
     const fields = c.fields.map((f) => {
       let inp;
@@ -174,7 +177,60 @@ export function taxView(g) {
         } }),
       ],
     });
-    if (!it) (c.fields[0] ? inputs[c.fields[0].id] : titleIn).focus();
+    if (!it && !pre) (c.fields[0] ? inputs[c.fields[0].id] : titleIn).focus();
+  }
+
+  // ---------- Beleg per Foto ----------
+  function scanReceipt() {
+    const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+    document.body.append(file);
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      file.remove();
+      if (!f) return;
+      const bar = h('div', { class: 'ocr-progress' }, h('i'));
+      const info = h('p', { class: 'hint', text: 'Beleg wird gelesen … (passiert nur auf deinem Gerät)' });
+      const wait = openSheet({ title: 'Beleg lesen', body: [info, bar] });
+      let text = '';
+      try { text = await recognize(f, (p) => { bar.firstChild.style.width = `${p}%`; }); } catch (e) { wait.close(); toast(`Lesen ging nicht: ${e.message}`); return; }
+      wait.close();
+      reviewReceipt(parseReceipt(text, { today: todayISO() }), text);
+    });
+    file.click();
+  }
+
+  function reviewReceipt(r, text) {
+    const profile = profileOf(year);
+    const cats = CATEGORIES.filter((c) => c.for.includes(profile) && !['fahrt', 'homeoffice', 'konto', 'telefon'].includes(c.id));
+    let cat = cats.some((c) => c.id === r.category) ? r.category : cats.find((c) => c.id === 'sonstiges')?.id || cats[0]?.id;
+    const amountIn = h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: r.amount != null ? r.amount.toFixed(2).replace('.', ',') : '', placeholder: '0,00' });
+    const dayIn = h('input', { class: 'input', type: 'date', value: r.day || todayISO(), max: todayISO() });
+    const titleIn = h('input', { class: 'input', value: r.merchant || '', maxlength: '120', placeholder: 'Händler / Bezeichnung' });
+    const catRow = h('div', { class: 'tax-catpick' });
+    const drawCats = () => fill(catRow, cats.map((c) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(c.id === cat), text: `${c.emoji} ${c.short || c.label}`, onclick: () => { cat = c.id; drawCats(); } })));
+    drawCats();
+    const found = [r.amount != null ? 'Betrag' : null, r.day ? 'Datum' : null, r.merchant ? 'Händler' : null].filter(Boolean);
+    const sheet = openSheet({
+      title: '🧾 Beleg erkannt',
+      body: [
+        h('p', { class: 'hint', style: { marginTop: 0 }, text: found.length ? `Gefunden: ${found.join(', ')} – bitte kurz prüfen.` : 'Leider kaum etwas erkannt – bitte von Hand ergänzen (Tipp: Bon flach hinlegen, gutes Licht).' }),
+        h('div', { class: 'row' }, h('label', { class: 'field' }, h('span', { text: 'Betrag (€)' }), amountIn), h('label', { class: 'field' }, h('span', { text: 'Datum' }), dayIn)),
+        h('label', { class: 'field' }, h('span', { text: 'Händler / Bezeichnung' }), titleIn),
+        h('div', { class: 'field' }, h('span', { text: 'Kostenart (Vorschlag)' }), catRow),
+        h('p', { class: 'hint', text: 'Das Foto wird nicht gespeichert – bitte den Originalbeleg aufheben.' }),
+      ],
+      footer: [
+        h('button', { class: 'btn secondary', type: 'button', text: 'Abbrechen', onclick: () => sheet.close() }),
+        h('button', { class: 'btn', type: 'button', onclick: () => {
+          const amount = Number(String(amountIn.value).replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+          const day = dayIn.value || todayISO();
+          const y = Number(day.slice(0, 4));
+          if (y !== year && y >= thisYear - 4 && y <= thisYear) { year = y; draw(); }
+          sheet.close();
+          editEntry(CAT_BY_ID[cat], null, { title: titleIn.value.trim(), day, has_receipt: true, meta: prefillMeta(cat, amount > 0 ? Math.round(amount * 100) / 100 : null, text) });
+        } }, 'Weiter', icon('right')),
+      ],
+    });
   }
 
   function cheatText(s, profile) {

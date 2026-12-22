@@ -62,6 +62,7 @@ export function mergeCalendars(previous, key, entries, nowMs, range) {
   const out = {};
   const inRange = (e) => e.o >= range.start && (!range.end || e.o <= range.end);
   for (const [k, v] of Object.entries(previous && typeof previous === 'object' ? previous : {})) {
+    if (k === '__empty') { out.__empty = v; continue; }
     if (k === key || !v || !Array.isArray(v.prices)) continue;
     if (nowMs - Date.parse(v.at || 0) > KEEP_MS) continue;
     const prices = v.prices.filter(inRange);
@@ -74,9 +75,26 @@ export function mergeCalendars(previous, key, entries, nowMs, range) {
 export function cheapest(calendars) {
   let best = null;
   for (const [route, v] of Object.entries(calendars || {})) {
+    if (route === '__empty') continue;
     for (const e of v.prices || []) if (!best || e.p < best.p) best = { ...e, route };
   }
   return best;
+}
+
+function stripMeta(cal) {
+  const out = { ...(cal && typeof cal === 'object' ? cal : {}) };
+  delete out.__empty;
+  return out;
+}
+
+// Alle Strecken, beginnend bei der, die pickRoute für diesen Zeitraum wählt
+export function routeOrder(watch, nowMs) {
+  const codes = (v) => [...new Set(String(v || '').toUpperCase().split(/[\s,;/]+/).filter((c) => /^[A-Z]{3}$/.test(c)))];
+  const pairs = codes(watch.params?.from).flatMap((f) => codes(watch.params?.to).filter((t) => t !== f).map((t) => [f, t]));
+  if (!pairs.length) return [pickRoute(watch, nowMs)];
+  const first = pickRoute(watch, nowMs).join('-');
+  const i = Math.max(0, pairs.findIndex((p) => p.join('-') === first));
+  return [...pairs.slice(i), ...pairs.slice(0, i)];
 }
 
 // Link zu Google Flights für einen bestimmten Termin
@@ -90,11 +108,26 @@ export async function googleCalendar(watch, ctx) {
   const today = berlinToday(new Date(nowMs));
   const range = flexRange(watch.params, today);
   if (!range.end || range.end < range.start) return { price: null, link: null, title: null, detail: 'Der Zeitraum ist vorbei', calendar: {}, count: 0 };
-  const [from, to] = pickRoute(watch, nowMs);
-  const { json, empty } = await ctx.call(buildCalendarParams(watch, from, to, today));
-  const calendar = mergeCalendars(watch.last_result?.calendar, `${from}-${to}`, empty ? [] : parseCalendar(json), nowMs, range);
+  // Strecken reihum. Strecken ohne Flüge (z. B. kein Direktflug ab FDH) werden 8 Tage übersprungen,
+  // und ist eine Strecke leer, wird in derselben Prüfung gleich die nächste versucht (max. 3 Kalender).
+  const routes = routeOrder(watch, nowMs);
+  const deadPrev = watch.last_result?.calendar?.__empty || {};
+  const dead = {};
+  for (const [k, at] of Object.entries(deadPrev)) if (nowMs - Date.parse(at || 0) <= KEEP_MS) dead[k] = at;
+  let calendar = stripMeta(watch.last_result?.calendar);
+  const todo = routes.filter(([f, t]) => !dead[`${f}-${t}`]);
+  const queue = (todo.length ? todo : routes).slice(0, 3);
+  for (const [from, to] of queue) {
+    const { json, empty } = await ctx.call(buildCalendarParams(watch, from, to, today));
+    const entries = empty ? [] : parseCalendar(json);
+    calendar = mergeCalendars(calendar, `${from}-${to}`, entries, nowMs, range);
+    if (entries.some((e) => e.o >= range.start && (!range.end || e.o <= range.end))) { delete dead[`${from}-${to}`]; break; }
+    dead[`${from}-${to}`] = new Date(nowMs).toISOString();
+  }
+  if (Object.keys(dead).length) calendar.__empty = dead;
   const best = cheapest(calendar);
-  if (!best) return { price: null, link: null, title: null, detail: 'Im Zeitraum gerade keine Flüge gefunden', calendar, count: 0 };
+  if (!best) return { price: null, link: null, title: null, detail: watch.params?.stops === '1' || watch.params?.stops === 1 ? 'Im Zeitraum keine Direktflüge gefunden' : 'Im Zeitraum gerade keine Flüge gefunden', calendar, count: 0 };
+  if (ctx && typeof ctx === 'object') ctx.flexBest = best; // für Skyscanner in derselben Prüfung
   const exact = { ...watch, params: { ...watch.params, outbound: best.o, return: best.r || null } };
   const second = await ctx.call(buildGoogleParams(exact));
   const parsed = second.empty ? { price: null } : parseGoogleFlights(second.json, exact);

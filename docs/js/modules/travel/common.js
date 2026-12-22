@@ -48,14 +48,14 @@ export const safeLink = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ?
 
 // Welche Quellen nutzt ein Wächter? (alte Wächter ohne Auswahl: nur Google)
 export function sourcesOf(w) {
-  if (w.kind === 'flight' && w.params?.flex) return ['google_calendar'];
-  const fits = (id) => SOURCES[id]?.kinds.includes(w.kind) && !SOURCES[id].auto && !(id === 'skyscanner' && w.params?.bags > 0);
+  if (w.kind === 'flight' && w.params?.flex) return ['google_calendar', ...(Array.isArray(w.params?.sources) && w.params.sources.includes('skyscanner') ? ['skyscanner'] : [])];
+  const fits = (id) => SOURCES[id]?.kinds.includes(w.kind) && !SOURCES[id].auto;
   const list = Array.isArray(w.params?.sources) ? [...new Set(w.params.sources.filter(fits))] : [];
   return list.length ? list : [...(DEFAULT_SOURCES[w.kind] || ['google_hotels']).slice(0, 1)];
 }
 export const checksPerMonth = (hours) => Math.ceil(720 / Math.max(WORKER_EVERY_H, hours || 24));
 // Flexible Daten: Kalender + genaue Prüfung des besten Termins = 2 Suchen
-export const searchesPerCheck = (w) => (w.kind === 'flight' && w.params?.flex ? 2 : sourcesOf(w).length);
+export const searchesPerCheck = (w) => (w.kind === 'flight' && w.params?.flex ? 1 + sourcesOf(w).length : sourcesOf(w).length);
 export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * searchesPerCheck(w);
 
 // "Überall hin": wählbare Monate (Google schaut höchstens etwa 6 Monate voraus)

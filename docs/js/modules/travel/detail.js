@@ -123,7 +123,7 @@ function sourceRows(w) {
         h('span', { class: 'cmp-src' }, SOURCES[x.source]?.label || x.source,
           x.title ? h('span', { class: 'cmp-via', text: [x.title, viaText(x.via)].filter(Boolean).join(' · ') }) : x.via ? h('span', { class: 'cmp-via', text: viaText(x.via) }) : null),
         isBest && list.length > 1 ? h('span', { class: 'pill deal', text: 'günstigste' }) : null,
-        h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }),
+        h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }, x.info && x.price != null ? h('small', { class: 'cmp-note', text: 'ohne Gepäck' }) : null),
         safeLink(x.link) ? icon('external') : null,
       ];
       return safeLink(x.link)

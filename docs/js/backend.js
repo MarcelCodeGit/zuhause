@@ -189,8 +189,8 @@ export class SupabaseBackend {
 // =====================================================================
 //  Demo-Modus: alles im Browser-Speicher, zum Ausprobieren ohne Server
 // =====================================================================
-export const SCHEMA_VERSION = 17; // muss zu supabase/schema.sql (Funktion schema_version) passen
-const DEMO_KEY = 'zuhause-demo-db-v8';
+export const SCHEMA_VERSION = 21; // muss zu supabase/schema.sql (Funktion schema_version) passen
+const DEMO_KEY = 'zuhause-demo-db-v12';
 const DEMO_USER = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@zuhause.app' };
 
 export class DemoBackend {
@@ -581,7 +581,7 @@ function demoGeld(hid, iso) {
     t('literatur', 'Fachbücher & Druck Masterarbeit', { amount: 96.4 }, `${y}-11-02`, false),
     t('telefon', 'Handy & Internet', { monthly: 45, months: 12 }, null, false),
   ];
-  return { savings_goals, tax_items };
+  return { savings_goals, tax_items, learn_progress: [] };
 }
 
 function demoWir(hid, iso) {
@@ -609,5 +609,27 @@ function demoWir(hid, iso) {
     { id: uuid(), household_id: hid, idea_key: 'blautopf', title: 'Blautopf in Blaubeuren', status: 'done', rating: 5, note: 'Unglaublich blau – nächstes Mal mit Wanderung.', done_on: todayISO(-40), created_by: DEMO_USER.id, created_at: iso(3e9), updated_at: iso(3e9) },
     { id: uuid(), household_id: hid, idea_key: 'nebelhorn', title: 'Nebelhorn & Gipfelblick', status: 'like', rating: null, note: '', done_on: null, created_by: DEMO_USER.id, created_at: iso(2e9), updated_at: iso(2e9) },
   ];
-  return { calendar_events: ev, cost_items, date_log, date_events: [] };
+  const date_ideas = [{ id: uuid(), household_id: hid, created_by: PARTNER, title: 'Ramen-Abend: selbst Nudelsuppe kochen', emoji: '🍜', category: 'zuhause', place: 'zu Hause', description: 'Brühe am Vormittag ansetzen, abends Toppings zusammen schnippeln. Rezept liegt in der Küche.', link: null, budget: 1, hours: 3, indoor: true, season: 'all', in_rotation: true, created_at: iso(4e8), updated_at: iso(4e8) }];
+  const day = (n) => todayISO(n);
+  const wishlist_items = [
+    { id: uuid(), household_id: hid, created_by: DEMO_USER.id, wanted_by: DEMO_USER.id, title: 'Stabmixer', kind: 'must', room: 'kueche', price: 39.99, link: null, note: 'alter ist kaputt', status: 'open', bought_at: null, bought_price: null, position: 0, created_at: iso(3e8), updated_at: iso(3e8) },
+    { id: uuid(), household_id: hid, created_by: PARTNER, wanted_by: PARTNER, title: 'Duschvorhang', kind: 'must', room: 'bad', price: 25, link: null, note: '', status: 'open', bought_at: null, bought_price: null, position: 0, created_at: iso(2e8), updated_at: iso(2e8) },
+    { id: uuid(), household_id: hid, created_by: PARTNER, wanted_by: null, title: 'Esstisch Eiche 160 cm', kind: 'wish', room: 'wohnen', price: 890, link: null, note: 'ausziehbar wäre super', status: 'open', bought_at: null, bought_price: null, position: 0, created_at: iso(5e8), updated_at: iso(5e8) },
+    { id: uuid(), household_id: hid, created_by: DEMO_USER.id, wanted_by: DEMO_USER.id, title: 'Siebträgermaschine', kind: 'wish', room: 'kueche', price: null, link: null, note: '', status: 'open', bought_at: null, bought_price: null, position: 0, created_at: iso(6e8), updated_at: iso(6e8) },
+    { id: uuid(), household_id: hid, created_by: DEMO_USER.id, wanted_by: null, title: 'Wäscheständer', kind: 'must', room: 'keller', price: 30, link: null, note: '', status: 'bought', bought_at: day(-20), bought_price: 27.9, position: 0, created_at: iso(9e8), updated_at: iso(9e8) },
+  ];
+  const bucket_items = [
+    { id: uuid(), household_id: hid, created_by: PARTNER, title: 'Nordlichter sehen', emoji: '🌌', category: 'reisen', description: 'Am liebsten in Tromsø, im Februar.', target_year: Number(day(0).slice(0, 4)) + 1, steps: [{ t: 'Beste Reisezeit herausfinden', done: true }, { t: 'Urlaub einreichen', done: false }, { t: 'Flug + Hütte buchen', done: false }], status: 'open', done_on: null, done_note: '', rating: null, position: 0, created_at: iso(5e8), updated_at: iso(5e8) },
+    { id: uuid(), household_id: hid, created_by: DEMO_USER.id, title: 'Zu Fuß über die Alpen (E5)', emoji: '🏔️', category: 'abenteuer', description: 'Oberstdorf → Meran in 6 Etappen.', target_year: null, steps: [], status: 'open', done_on: null, done_note: '', rating: null, position: 0, created_at: iso(4e8), updated_at: iso(4e8) },
+    { id: uuid(), household_id: hid, created_by: DEMO_USER.id, title: 'Heißluftballon fahren', emoji: '🎈', category: 'erleben', description: '', target_year: null, steps: [], status: 'done', done_on: day(-90), done_note: 'Über dem Allgäu bei Sonnenaufgang – unvergesslich.', rating: 5, position: 0, created_at: iso(9e8), updated_at: iso(9e8) },
+  ];
+  const sport_sessions = [
+    { id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(0), type: 'laufen', minutes: 35, distance_km: 6.2, together: false, note: '', created_at: iso(1e6), updated_at: iso(1e6) },
+    { id: uuid(), household_id: hid, user_id: PARTNER, day: day(-1), type: 'yoga', minutes: 45, distance_km: null, together: false, note: '', created_at: iso(9e7), updated_at: iso(9e7) },
+    { id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(-8), type: 'fussball', minutes: 90, distance_km: null, together: false, note: 'Training', created_at: iso(7e8), updated_at: iso(7e8) },
+    { id: uuid(), household_id: hid, user_id: PARTNER, day: day(-9), type: 'rad', minutes: 60, distance_km: 22, together: true, note: '', created_at: iso(7.5e8), updated_at: iso(7.5e8) },
+    { id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(-9), type: 'rad', minutes: 60, distance_km: 22, together: true, note: '', created_at: iso(7.5e8), updated_at: iso(7.5e8) },
+  ];
+  const activity_days = [6120, 9480, 7310, 11250, 4890, 8020, 5400].map((steps, i) => ({ id: uuid(), household_id: hid, user_id: DEMO_USER.id, day: day(i - 6), steps, steps_phone: steps, steps_health: null, steps_manual: null, synced_at: null, created_at: iso(1e6), updated_at: iso(1e6) }));
+  return { calendar_events: ev, cost_items, date_log, date_events: [], date_ideas, wishlist_items, bucket_items, sport_sessions, activity_days };
 }

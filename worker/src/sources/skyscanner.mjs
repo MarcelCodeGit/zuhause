@@ -86,9 +86,24 @@ export function pickRoute(watch, nowMs = Date.now()) {
 }
 
 export async function skyscanner(watch, ctx) {
-  const [from, to] = pickRoute(watch, ctx.now ? ctx.now() : Date.now());
+  let w = watch;
+  let route;
+  if (watch.params?.flex) {
+    // Flexible Daten: den Termin nehmen, den Googles Kalender in dieser Prüfung gefunden hat
+    const best = ctx.flexBest || null;
+    if (!best?.o || !best?.route) return { price: null, link: null, title: null, detail: 'Kein Termin aus dem Kalender zum Nachprüfen', count: 0 };
+    route = best.route.split('-');
+    w = { ...watch, params: { ...watch.params, outbound: best.o, return: best.r || null } };
+  } else route = pickRoute(watch, ctx.now ? ctx.now() : Date.now());
+  const [from, to] = route;
   const fromId = await resolvePlace(from, ctx);
   const toId = await resolvePlace(to, ctx);
-  const { json, empty } = await ctx.call(buildSkyscannerParams(watch, fromId, toId));
-  return empty ? { price: null, link: null, empty: true } : parseSkyscanner(json, watch);
+  const { json, empty } = await ctx.call(buildSkyscannerParams(w, fromId, toId));
+  const r = empty ? { price: null, link: null, empty: true } : parseSkyscanner(json, w);
+  if (watch.params?.flex && r.price != null) r.detail = [`${from} → ${to}`, r.detail].filter(Boolean).join(' · ');
+  if (watch.params?.bags > 0 && r.price != null) {
+    r.info = true; // ohne Gepäckgebühren → nur Vergleich
+    r.detail = [r.detail, 'ohne Gepäck – Trolley kann extra kosten'].filter(Boolean).join(' · ');
+  }
+  return r;
 }

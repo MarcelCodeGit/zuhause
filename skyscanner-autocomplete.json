@@ -1,9 +1,0 @@
-{
-  "search_metadata": { "status": "Success" },
-  "suggestions": [
-    { "name": "Frankfurt am Main", "id": "27541706", "type": "city", "iata_code": "FRA", "country": "Deutschland" },
-    { "name": "Frankfurt am Main", "id": "95565070", "type": "airport", "code": "FRA", "city": "Frankfurt am Main", "city_id": "27541706", "country": "Deutschland" },
-    { "name": "Palma de Mallorca", "id": "95565116", "type": "airport", "code": "PMI", "city": "Palma de Mallorca", "country": "Spanien" },
-    { "name": "Frankfurt-Hahn", "id": "95673650", "type": "airport", "code": "HHN", "city": "Frankfurt", "country": "Deutschland" }
-  ]
-}
