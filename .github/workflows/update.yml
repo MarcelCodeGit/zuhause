@@ -1,0 +1,74 @@
+# Update einspielen: zuhause-update-….zip ins Repo hochladen, der Rest läuft von selbst.
+# docs/config.js und .github bleiben unverändert.
+name: Update einspielen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ["*.zip"]
+
+permissions:
+  contents: write
+  actions: write
+  pages: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: ZIP auspacken und aufräumen
+        run: |
+          set -euo pipefail
+          zip=$(ls -1 zuhause-update*.zip 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$zip" ]; then
+            echo "::error::Keine zuhause-update-….zip im Hauptordner gefunden."
+            exit 1
+          fi
+          echo "Spiele ein: $zip"
+          new="$RUNNER_TEMP/neu"
+          rm -rf "$new" && mkdir -p "$new"
+          unzip -q "$zip" -d "$new"
+          if [ ! -f "$new/docs/index.html" ] || [ ! -f "$new/android/settings.gradle.kts" ]; then
+            echo "::error::Die ZIP ist unvollständig. Es wurde nichts geändert."
+            exit 1
+          fi
+          rm -rf "$new/.github" "$new/docs/config.js"
+
+          # Lose Dateien im Hauptordner entfernen, die eigentlich in einen Unterordner gehören
+          find "$new" .github -type f -printf '%f\n' | sort -u > "$RUNNER_TEMP/namen"
+          printf 'download\n' >> "$RUNNER_TEMP/namen"
+          find . -maxdepth 1 -type f ! -name '.*' ! -name '*.zip' -printf '%f\n' | while IFS= read -r f; do
+            [ -e "$new/$f" ] && continue
+            plain=$(printf '%s' "$f" | sed -E 's/ \([0-9]+\)(\.[^.]+)$/\1/')
+            if grep -qxF -- "$plain" "$RUNNER_TEMP/namen"; then rm -f -- "$f"; fi
+          done
+
+          cp -a "$new/." .
+          rm -f zuhause-update*.zip
+          test -f docs/config.js || echo "::warning::docs/config.js fehlt."
+
+      - name: Speichern
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Nichts zu ändern."; exit 0; fi
+          git commit -q -m "Update eingespielt"
+          git pull -q --rebase
+          git push -q
+
+      - name: App neu veröffentlichen und Begleit-App bauen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null || echo "::warning::Seite nicht automatisch neu gebaut."
+          gh workflow run sync-app.yml --ref "$GITHUB_REF_NAME" || echo "::warning::Bitte 'Zuhause Sync' von Hand starten."
