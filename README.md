@@ -13,8 +13,11 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
   - **Vorlagen** (Grillabend, Raclette, euer Wocheneinkauf …) und **Gekauftes in den Vorrat**
 - **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt.
 - **🥗 Ernährung:** privates Tagebuch (nur du siehst deins) mit Zielen für Kalorien, Eiweiß, Kohlenhydrate und Fett. Nährwerte aus dem **Bundeslebensmittelschlüssel** (7.140 Lebensmittel) und **Open Food Facts** (Markenprodukte, Barcode). Rezepte werden automatisch bewertet: kcal, Eiweiß, Kohlenhydrate, Fett pro Portion, „proteinreich“, „leicht“.
-- **💞 Wir:** gemeinsamer **Kalender** mit Müllplan (Foto vom Abfuhrkalender oder Liste einfügen, Serien anlegen und löschen, Push am Vorabend – pro Müllart einzeln schaltbar) und jede Woche **10 Date-Ideen** für Ulm, Memmingen und das Allgäu – passend zu Jahreszeit, Wetter und Veranstaltungen.
-- **💶 Geld:** **Konto** – das Kostenradar fürs gemeinsame Konto (wiederkehrende Kosten, Einzahlung pro Person, 12-Monats-Vorschau). **Sparen & Depot** – Notgroschen, Sparziele, ETF-Depot und Altersvorsorgedepot (gemeinsam oder persönlich) mit Fortschritt, „auf Kurs?“, Verlauf und Rechnern (Sparplan, nötige Rate, Zulage ab 2027). **Steuer** – privat je Person: Studien- und Berufskosten sammeln, mit Erklärung, was zählt, Pauschalen-Rechnern und einem **WISO-Spickzettel**.
+- **💞 Wir:** gemeinsamer **Kalender** mit Müllplan (Foto vom Abfuhrkalender oder Liste einfügen, Serien anlegen und löschen, Push am Vorabend – pro Müllart einzeln schaltbar) und jede Woche **10 Date-Ideen** für Ulm, Memmingen und das Allgäu – passend zu Jahreszeit, Wetter und Veranstaltungen – plus eure **eigenen Ideen**, die ihr aufschreiben könnt.
+- **🛋️ Anschaffungen** (Umschalter oben im Einkauf): Dinge für die Wohnung, die es nicht im Supermarkt gibt – getrennt in **Must-have** und **Wishlist**, mit Raum, Preis, Link, Notiz, Summen und Archiv „Gekauft“.
+- **🌍 Bucket List & 🏃 Sport** (in „Wir“): große gemeinsame Ziele mit Schritten, Zieljahr und Erinnerung, wenn ihr es erlebt habt; Sport mit Wochenzielen für beide, gemeinsamen Einheiten, Serien 🔥, Monatsrückblick und 12-Wochen-Verlauf.
+- **💶 Geld:** **Konto** – das Kostenradar fürs gemeinsame Konto (wiederkehrende Kosten, Einzahlung pro Person, 12-Monats-Vorschau). **Sparen & Depot** – Notgroschen, Sparziele, ETF-Depot und Altersvorsorgedepot (gemeinsam oder persönlich) mit Fortschritt, „auf Kurs?“, Verlauf und Rechnern (Sparplan, nötige Rate, Zulage ab 2027). **Steuer** – privat je Person: Studien- und Berufskosten sammeln (auch per **Foto vom Beleg** – Betrag, Datum und Händler werden auf dem Gerät ausgelesen), mit Erklärung, was zählt, Pauschalen-Rechnern und einem **WISO-Spickzettel**.
+- **🎓 Lernen** (unter „Mehr“): jede Woche eine Lektion (ca. 30 Min.) zu AI & Agenten, Data Science oder Prozessen & Optimierung – mit Quiz, Zuordnungs- und Reihenfolge-Übungen, interaktiven Mini-Werkzeugen, Praxisaufgabe mit Musterlösung, Vertiefungslinks und Karteikarten mit Wiederholung (Leitner-System). 52-Wochen-Fahrplan; Fortschritt ist privat. Optional Push am Montag.
 - **🧭 Reiseziel-Guide:** die bekanntesten Sehenswürdigkeiten, Orte, Wanderwege und Buchten rund um euer Ziel (z. B. Madeira oder Barcelona), merken, **auf Tage verteilen** und als Route in Google Maps öffnen.
 - **✈️ Reise-Preiswächter:** Schwerpunkt Flüge mit **flexiblen Daten** (günstigster Termin in einem Zeitraum), **Handgepäck-Trolley für jeden**, Googles Preisverlauf. Beobachtet außerdem Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
   - **„Überall hin“:** günstige Ziele ab eurem Flughafen, z. B. „ein Wochenende im Mai, Strand, max. 3 Std. Flug“
@@ -179,7 +182,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - **Serien:** „Termin“ → Müllabholung oder Termin → „Alle 2 Wochen“ usw. bis zu einem Datum. Einen Termin antippen: nur diesen löschen, „ab hier“ oder **ganze Serie löschen** – z. B. wenn jemand anderes im Haus den Gelben Sack rausbringt. Importierte Pläne sind pro Müllart eine Serie.
 - **Erinnerungen** (Glocke): pro Müllart ein Schalter, gilt nur für dich. Am Vorabend gegen 19 Uhr (Sommer 20 Uhr) kommt „Morgen: Restmüll“. Optional auch für andere Termine.
 - **Kosten** (seit 1.8 unter **Geld → Konto**): alles, was vom gemeinsamen Konto abgeht, mit Rhythmus (monatlich, vierteljährlich, jährlich, einmalig). Oben steht, was ihr im Schnitt monatlich braucht und was ihr einzahlt (pro Person einstellbar, z. B. je 200 €). Reicht es nicht, macht die App einen Vorschlag bei gleicher Aufteilung. Mit dem (freiwilligen) **Kontostand** zeigt die 12-Monats-Vorschau, in welchem Monat es eng wird. Kontodaten braucht und speichert die App nicht.
-- **Date-Ideen:** jede Woche 10 Vorschläge aus rund 90 Ideen (Ulm, Memmingen, Allgäu, zu Hause) – passend zur Jahreszeit, bei Regen am Wochenende mehr für drinnen, höchstens so weit entfernt, wie ihr einstellt. Montags kommen Veranstaltungen der Woche dazu (1 Suche pro Woche aus dem SerpApi-Kontingent) und auf Wunsch eine Push-Nachricht. ❤️ merken, ✕ „nicht unser Ding“ (kommt nie wieder), „Gemacht“ mit Sternen und Notiz → euer Album unter „Erlebt“.
+- **Date-Ideen:** jede Woche 10 Vorschläge aus rund 90 Ideen (Ulm, Memmingen, Allgäu, zu Hause) – passend zur Jahreszeit, bei Regen am Wochenende mehr für drinnen, höchstens so weit entfernt, wie ihr einstellt. Montags kommen Veranstaltungen der Woche dazu (1 Suche pro Woche aus dem SerpApi-Kontingent) und auf Wunsch eine Push-Nachricht. ❤️ merken, ✕ „nicht unser Ding“ (kommt nie wieder), „Gemacht“ mit Sternen und Notiz → euer Album unter „Erlebt“. Unter **„Eigene“** schreibt ihr eigene Ideen auf (Titel, Symbol, Art, Ort, Beschreibung, Link, Kosten, Dauer, Saison) – sie tauchen jede Woche mit auf, wenn ihr das wollt.
 
 **Entdecken** (Reisen → Entdecken)
 
@@ -194,7 +197,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
   - **Überall hin:** eure Heimatflughäfen (vorausgewählt, alle in einer Suche), ein Monat (oder „die nächsten 6 Monate“), Wochenende / 1 Woche / 2 Wochen und auf Wunsch eine Reise-Art wie Strand oder Ski. Google sucht die günstigsten Ziele und Termine selbst aus. Ihr bekommt eine Nachricht, sobald ein Ziel unter eure Schwelle fällt (Preis hin & zurück, alle Reisenden). Kostet 1 Suche pro Prüfung.
   - **Unterkünfte:** Ort oder Region („Mallorca“, „Toskana“). Der Preis gilt für den ganzen Aufenthalt. Unter **Mehr Filter**: Pool, Klimaanlage, kostenlos stornierbar. (Kostenlose Stornierung filtert Google Hotels nur bei Hotels, Airbnb bei allen Unterkünften.)
 - Unter **„Wo suchen?“** wählt ihr die Quellen aus:
-  - **Flüge:** Google Flights und Skyscanner. Google sucht alle gewählten Flughäfen auf einmal, Skyscanner nimmt pro Suche einen davon und wechselt reihum.
+  - **Flüge:** Google Flights und Skyscanner. Google sucht alle gewählten Flughäfen auf einmal, Skyscanner nimmt pro Suche einen davon und wechselt reihum. Bei **flexiblen Daten** findet Google über den Preiskalender den günstigsten Termin, und Skyscanner prüft denselben Termin zusätzlich (inkl. Reiseportale, +1 Suche). Mit „Trolley für jeden“ zeigt Skyscanner Preise **ohne Gepäck** – sie werden nur zum Vergleich angezeigt und lösen keinen Alarm aus.
   - **Unterkünfte:** Google Hotels und Airbnb. Google Hotels vergleicht dabei auch **Booking.com**, Expedia, Hotels.com und die Seiten der Hotels selbst und nennt das günstigste Portal, z. B. „über Booking.com“.
   - **Deutsche Preise:** Alle Quellen suchen so, wie es jemand in Deutschland tun würde: Google mit Region Deutschland, Skyscanner mit deutschem Markt, Airbnb über airbnb.de. Booking.com wird bewusst nicht direkt abgefragt. Booking richtet die Preise nach dem Land, aus dem gesucht wird, und das lässt sich über SerpApi nicht festlegen. Über Google kommen dagegen die deutschen Booking-Preise.
   - **Kosten:** Jede Quelle kostet pro Suche eine eurer Gratis-Suchen, das Formular rechnet es vor.
@@ -237,6 +240,14 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 1.12** (Schritte & Kalorien) braucht Schritt 1, 2 und 3. Für automatisches Zählen zusätzlich die Begleit-App (siehe „Zuhause Sync“).
+
+**Version 1.11** (Anschaffungen, Bucket List, Sport, Beleg-Scan) braucht Schritt 1, 2 und 3.
+
+**Version 1.10** (eigene Date-Ideen) braucht Schritt 1, 2 und 3.
+
+**Version 1.9** („Lernen“, Skyscanner auch bei flexiblen Daten) braucht Schritt 1, 2 und 3.
 
 **Version 1.8** („Geld“: Konto, Sparen & Depot, Steuer) braucht Schritt 1, 2 und 3.
 
@@ -304,3 +315,19 @@ cd worker && DRY_RUN=1 SUPABASE_URL=… SUPABASE_SECRET_KEY=… SERPAPI_KEY=… 
 | Passwort vergessen | Eingeloggt kann man es unter **Mehr → Passwort ändern** ändern. Wenn niemand mehr eingeloggt ist: Supabase → Authentication → Users → Nutzer löschen, neu registrieren und mit dem Einladungscode wieder beitreten. Die Daten des Haushalts bleiben erhalten. |
 
 Viel Spaß – und gute Reise! ✈️🏝️
+
+## Zuhause Sync (Android-Begleit-App für Schritte)
+
+Eine Web-App kann nicht im Hintergrund Schritte zählen. Das übernimmt die kleine App im Ordner `android/`.
+
+1. Auf GitHub muss `.github/workflows/sync-app.yml` liegen. Beim Hineinziehen lässt der Browser Ordner mit Punkt oft weg, dann: **Add file → Create new file**, als Namen `.github/workflows/sync-app.yml` eintippen und den Inhalt einfügen.
+2. **Actions → Zuhause Sync → Run workflow**. Nach etwa 5 Minuten liegt die App unter **Releases** als `zuhause-sync.apk`.
+3. Auf dem Handy herunterladen, installieren („Installation aus dieser Quelle erlauben“), mit den Zuhause-Zugangsdaten anmelden und die Schritte in der App durchgehen.
+
+**Was gezählt wird:** Der Schrittsensor des Handys (über die Google-Play-Dienste) und alles, was andere Apps wie Samsung Health in **Health Connect** schreiben. Je Stunde zählt der höhere Wert, damit Handy und Uhr nicht doppelt zählen. Trainings der Uhr ab 10 Minuten landen im Sport-Bereich, Spaziergänge nicht (die stecken in den Schritten).
+
+**Datenschutz:** Schritte sieht nur die eigene Person. Die App-Datei ist öffentlich herunterladbar, enthält aber nur die Adresse und den öffentlichen Schlüssel, die auch in `docs/config.js` stehen.
+
+**App-Updates:** GitHub signiert jeden Build neu. Für ein Update die alte Version zuerst deinstallieren und danach neu anmelden. Schon übertragene Schritte bleiben erhalten.
+
+**Rechenweg:** Ruheumsatz nach Mifflin-St Jeor × 1,2; Gehen 0,5 kcal und Laufen 1,0 kcal je kg und km (netto); anderer Sport (MET − 1) × kg × Stunden mit Werten aus dem Compendium of Physical Activities 2024. Schätzwerte, keine medizinische Beratung.

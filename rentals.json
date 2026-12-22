@@ -1,0 +1,88 @@
+{
+  "search_metadata": {
+    "status": "Success",
+    "google_hotels_url": "https://www.google.com/travel/search?q=Mallorca&hl=de&gl=de&vr=1"
+  },
+  "search_parameters": {
+    "engine": "google_hotels",
+    "q": "Mallorca",
+    "check_in_date": "2027-06-01",
+    "check_out_date": "2027-06-08",
+    "vacation_rentals": true
+  },
+  "properties": [
+    {
+      "type": "vacation rental",
+      "name": "Apartment am Hafen",
+      "link": "https://booking.example.com/apt",
+      "essential_info": [
+        "Gesamtes Apartment",
+        "Schlafplätze für 4",
+        "2 Schlafzimmer"
+      ],
+      "rate_per_night": {
+        "extracted_lowest": 120
+      },
+      "total_rate": {
+        "extracted_lowest": 840
+      },
+      "overall_rating": 4.4,
+      "prices": [
+        {
+          "source": "Apartment am Hafen",
+          "rate_per_night": {
+            "extracted_lowest": 120
+          }
+        }
+      ]
+    },
+    {
+      "type": "vacation rental",
+      "name": "Finca mit Pool bei Santanyí",
+      "link": "https://vrbo.example.com/finca",
+      "essential_info": [
+        "Gesamtes Ferienhaus",
+        "Schlafplätze für 6",
+        "3 Schlafzimmer"
+      ],
+      "rate_per_night": {
+        "extracted_lowest": 214
+      },
+      "total_rate": {
+        "extracted_lowest": 1498
+      },
+      "overall_rating": 4.8,
+      "prices": [
+        {
+          "source": "Vrbo",
+          "rate_per_night": {
+            "extracted_lowest": 221
+          }
+        },
+        {
+          "source": "Booking.com",
+          "rate_per_night": {
+            "extracted_lowest": 214
+          }
+        }
+      ]
+    },
+    {
+      "type": "vacation rental",
+      "name": "Casa Blanca",
+      "link": "https://airbnb.example.com/casa",
+      "essential_info": [
+        "Gesamte Villa",
+        "Schlafplätze für 8",
+        "4 Schlafzimmer"
+      ],
+      "rate_per_night": {
+        "extracted_lowest": 251
+      },
+      "total_rate": {
+        "extracted_lowest": 1757
+      },
+      "overall_rating": 4.7
+    }
+  ]
+}

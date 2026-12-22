@@ -53,3 +53,36 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 - `tax-rules.js`: Profile, Kategorien (what/how/wiso/fields/calc), Sätze je Jahr (Pendler, Homeoffice, Pauschbetrag), `summarize`. Bei neuen Steuerjahren hier die Sätze ergänzen.
 - Tabellen (schema_version 17): `tax_items` (nur eigene Zeilen, wie food_log), `savings_goals` (Haushalt; owner_id null = gemeinsam, history = [{d, v}]).
 - Profil je Jahr in `user_settings.settings.tax.profiles[jahr]`.
+
+## Lernen (v1.9)
+
+- Bereich ohne eigenen Tab: `MODULES`-Eintrag mit `hidden: true, parent: 'mehr'` (app.js überspringt ihn in der Tab-Leiste, markiert den parent-Tab). Einstieg über die Karte in „Mehr“ bzw. `#/lernen?lektion=w03`.
+- `docs/js/modules/lernen/`: `curriculum.js` (TRACKS, ROADMAP mit 52 Wochen, READY, loadLesson), `srs.js` (Wochenlogik, Leitner, Score – rein), `blocks.js` (Mini-Markdown + Bausteine text/callout/figure/code/quiz/order/match/reveal/widget), `widgets.js` (sampler, trace, confusion, dfg, semsearch, kmeans, token), `lessons/wNN.js` (eine Datei je Lektion).
+- Neue Lektion: Datei `lessons/wNN.js` nach Muster anlegen, in `READY` und `loaders` eintragen, in `sw.js` SHELL ergänzen. `dev-tests/js/lernen-test.mjs` prüft den Aufbau (≥ 4 Übungen, Praxisaufgabe, ≥ 6 Karten, https-Quellen).
+- Tabelle `learn_progress` (schema_version 18, nur eigene Zeilen): answers (je Block-Index {ok,v} bzw. {seen,text}), cards ({idx: {box, due}}), score, status.
+- Einstellungen: `user_settings.settings.learn.start` (Montag der Startwoche), `settings.push.learn`. Worker: `worker/src/learn.mjs` schickt montags (6–13 Uhr) das Thema der Woche.
+
+## Flüge: Skyscanner bei flexiblen Daten (v1.9)
+
+- `sourcesFor` gibt bei flex `['google_calendar', 'skyscanner']` zurück, wenn Skyscanner gewählt ist. `googleCalendar` legt den besten Termin in `ctx.flexBest`; `skyscanner()` prüft genau diesen Termin/diese Strecke. `ctx.flexBest` wird pro Wächter zurückgesetzt.
+- Mit Trolley (`bags`) liefert Skyscanner `info: true` (ohne Gepäckgebühren) → zählt nicht für Bestpreis/Schwelle, App zeigt „ohne Gepäck“.
+
+## Eigene Date-Ideen (v1.10)
+
+- Tabelle `date_ideas` (schema_version 19, Haushalt): title, emoji, category (CATS ohne event), place, description, link (nur https), budget 0–3, hours, indoor, season (all/warm/summer/winter/advent), in_rotation.
+- `ownIdea(row)` in `wir/date-ideas.js` macht daraus eine Idee im IDEAS-Format (key `own:<id>`, ll null = keine Fahrzeit). `pickWeek` gibt eigenen Ideen +0,15 und reserviert jede Woche einen Platz für die beste eigene Idee (nur `in_rotation`).
+- Unter-Tab „Eigene“ in Date-Ideen; Gemerkt/Erlebt finden eigene Ideen über `findIdea`.
+
+## v1.11: Anschaffungen, Bucket List, Sport, Beleg-Scan
+
+- Tabellen (schema_version 20): `wishlist_items` (Haushalt; kind must/wish, room, price, link https, status open/bought, bought_at/price), `bucket_items` (Haushalt; steps jsonb [{t, done}], target_year, status open/done, done_on, done_note, rating), `sport_sessions` (alle im Haushalt lesen, nur eigene schreiben; day, type, minutes, distance_km, together).
+- Anschaffungen: versteckter Bereich `anschaffungen` (parent einkauf), Umschalter `switcher(ctx, aktiv)` aus `anschaffungen.js` auch oben im Einkauf. `totals()` und `guessRoom()` sind rein.
+- Wir-Reiter: Kalender | Dates | Bucket List | Sport (`wir/bucket.js`, `wir/sport.js`). Sportziele in `households.settings.sport` = { default, goals: {user_id: n}, together }. `weekSummary`, `goalMet`, `streak` sind rein; gemeinsame Einheit zählt je Tag+Sportart einmal.
+- Beleg-Scan: `geld/receipt.js` (`parseReceipt`, `suggestCategory`, `prefillMeta`) + `recognize()` aus `wir/ocr.js` (Tesseract im Browser, Test-Hook `window.__ZUHAUSE_OCR_MOCK`). Foto wird nicht gespeichert.
+
+## v1.12: Schritte & Kalorien
+
+- `docs/js/modules/body/energy.js` (rein, Tests `dev-tests/js/energy-test.mjs`), `body/profile.js` (Dialoge). Körperdaten in `user_settings.settings.body` = {kg, cm, birth, sex, mode auto|fix, aim, share, stepGoal}. Ohne Körperdaten bleibt das alte feste Ziel.
+- Tabelle `activity_days` (schema_version 21, nur eigene Zeilen): Begleit-App schreibt `steps*`, Web-App nur `steps_manual` (hat Vorrang). Trigger: `steps` wird nie kleiner. `sport_sessions` hat `external_id` (eindeutig je Person) und `steps`.
+- `android/`: Kotlin ohne UI-Bibliothek. `Sources.kt` (Recording API + Health Connect), `Merge.kt` (je Stunde Maximum), `Sync.kt` (7 Tage, JobScheduler stündlich), `Api.kt` (Supabase REST). Build nur über `.github/workflows/sync-app.yml`; Adresse/Schlüssel kommen beim Bauen aus `docs/config.js`. Typprüfung: `dev-tests/android/check.sh`.
+

@@ -1,0 +1,11 @@
+{
+  "search_metadata": { "status": "Success", "airbnb_url": "https://www.airbnb.com/s/Mallorca/homes?currency=EUR" },
+  "search_information": { "total_results": 1000 },
+  "organic_results": [
+    { "title": "Villa in Santanyí", "name": "Sonnige Villa mit Pool", "link": "https://www.airbnb.com/rooms/111?check_in=2027-06-01&check_out=2027-06-08",
+      "price": "1.420 €", "extracted_price": 1420, "price_qualifier": "for 7 nights", "rating": 4.91, "reviews": 88, "bedrooms": 3, "beds": 5 },
+    { "title": "Home in Felanitx", "name": "Gemütliches Haus", "link": "https://www.airbnb.com/rooms/222", "extracted_price": 990, "price_qualifier": "for 7 nights", "rating": 4.8, "bedrooms": 2 },
+    { "title": "Villa in Alcúdia", "name": "Neue Villa", "link": "https://www.airbnb.com/rooms/333", "extracted_price": 1200, "price_qualifier": "total", "is_new_listing": true },
+    { "title": "Finca in Campos", "name": "Finca Es Pou", "link": "https://www.airbnb.com/rooms/444", "extracted_price": 205, "price_qualifier": "night", "rating": 4.7, "bedrooms": 2 }
+  ]
+}
