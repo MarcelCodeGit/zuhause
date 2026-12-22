@@ -94,7 +94,7 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 
 ## v2.0: Design „Licht“ und „Heute“
 
-- `css/licht.css` liegt über `css/app.css` und legt alle Farben fest. Regel: Schwarz/Weiß/Grau und **nur** `--light` (Gelb) als Farbe, und die heißt immer „hier ist etwas offen/wichtig“. Keine neuen Bereichsfarben, Verläufe, Leuchtschatten, Versalien. Emojis sind per Filter grau.
+- `css/licht.css` liegt über `css/app.css` und legt alle Farben fest. Regel: Schwarz/Weiß/Grau und **nur** `--light` (Gelb) als Farbe, und die heißt immer „hier ist etwas offen/wichtig“. Keine neuen Bereichsfarben, Verläufe, Leuchtschatten, Versalien. Ausnahme seit 2.2 auf Wunsch: Emojis sind bunt, und die Einkaufsliste hat flache Kacheln in Kategorie-Farben (`[data-cat]`, kein Verlauf/Rand; gelber Rahmen = für heute).
 - Hell/Dunkel über `<html data-theme>`, gesteuert von `js/theme-init.js` (klassisches Skript im `<head>`, `window.ZuhauseTheme`). Keine `prefers-color-scheme`-Regeln in CSS verwenden. Oberfläche: `settings/display.js`. `force('light')` im Einkaufsmodus.
 - `modules/heute/`: `heute.js` (offene Dinge, Kacheln, Eingabezeile, „Meine Startseite“ → `user_settings.settings.home.tiles`), `quick.js` (rein, Test `dev-tests/js/quick-test.mjs`), `proposals.js` (Tabelle `proposals`, `votes` = {uid: yes|no}; sagen alle Ja → Kalendereintrag).
 - „Mehr“ hat auf dem Handy keinen Tab, sondern den Kreis `.avatar-btn` im `.mod-head` (setzt `app.js`).

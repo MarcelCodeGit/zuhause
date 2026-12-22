@@ -796,7 +796,7 @@ export default {
       suggestions.push(...results);
       const onList = new Map(all.filter((i) => !i.checked).map((i) => [norm(i.name), i]));
       content.replaceChildren(
-        h('div', { class: 'tiles chips', style: { marginTop: '10px' } }, suggestions.map((s, idx) => {
+        h('div', { class: 'tiles', style: { marginTop: '10px' } }, suggestions.map((s, idx) => {
           const there = onList.get(s.key);
           return h('button', {
             class: `tile suggest${s.isNew ? ' new-item' : ''}${there ? ' on-list' : ''}`, type: 'button',
@@ -908,7 +908,7 @@ export default {
             h('span', { class: 'emoji', text: often ? '⭐' : '🕘' }),
             h('span', { class: 'grow', text: often ? 'Oft gekauft' : 'Zuletzt gekauft' }),
             h('span', { class: 'seg-mini', role: 'group', 'aria-label': 'Sortierung' }, modeBtn('recent', 'Zuletzt'), modeBtn('often', 'Oft'))),
-          h('div', { class: 'tiles chips' }, recent.map((i) => tile(i, 'recent'))),
+          h('div', { class: 'tiles' }, recent.map((i) => tile(i, 'recent'))),
           h('button', { class: 'btn ghost small', type: 'button', style: { marginTop: '12px' }, text: 'Zuletzt gekauft leeren', onclick: clearRecent }));
       }
       content.replaceChildren(...parts.filter(Boolean));
