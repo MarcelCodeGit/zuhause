@@ -38,7 +38,7 @@ object Sync {
             try {
                 phoneSteps.subscribe()
                 phone = phoneSteps.hours(start, end)
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 notes += "Handy-Schritte nicht lesbar: ${e.message}"
             }
         }
@@ -51,7 +51,7 @@ object Sync {
                 health = healthData.hours(start, end)
                 workouts = healthData.workouts(start, end)
             }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             notes += "Health Connect nicht lesbar: ${e.message}"
         }
         if (phone.isEmpty() && health.isEmpty() && notes.isNotEmpty()) throw IOException(notes.joinToString("\n"))
@@ -110,7 +110,7 @@ class SyncJob : JobService() {
                 false
             } catch (e: LoginNeeded) {
                 false
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 true
             }
             jobFinished(params, retry)

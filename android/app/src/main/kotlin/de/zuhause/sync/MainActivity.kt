@@ -3,7 +3,6 @@ package de.zuhause.sync
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -20,7 +19,6 @@ import android.widget.TextView
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
 
@@ -29,13 +27,9 @@ class MainActivity : Activity() {
     private lateinit var list: LinearLayout
     private var message = ""
     private var busy = false
-    private var health: HealthState? = null // null = wird noch geprüft
-
-    private class HealthState(val status: Int, val granted: Set<String>, val wanted: Set<String>)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        rememberCrashes()
         api = Api(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
@@ -55,45 +49,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         draw()
-        if (!api.loggedIn) return
-        loadHealth()
-        if (!busy) syncNow()
-    }
-
-    /** Ein Absturz wird beim nächsten Öffnen als Text angezeigt, damit man ihn fotografieren kann. */
-    private fun rememberCrashes() {
-        val prefs = getSharedPreferences("crash", MODE_PRIVATE)
-        prefs.getString("text", null)?.let { message = "Beim letzten Mal ist ein Fehler passiert:\n$it"; prefs.edit().clear().apply() }
-        val before = Thread.getDefaultUncaughtExceptionHandler()
-        if (before is CrashNote) return
-        Thread.setDefaultUncaughtExceptionHandler(CrashNote(applicationContext, before))
-    }
-
-    /** Nie im Hauptfaden: Bis Android 13 antwortet Health Connect dort erst, wenn der Hauptfaden frei ist. */
-    private fun loadHealth() {
-        Thread {
-            val data = HealthData(applicationContext)
-            val state = try {
-                val status = data.status()
-                if (status != HealthConnectClient.SDK_AVAILABLE) HealthState(status, emptySet(), emptySet())
-                else HealthState(status, runBlocking { withTimeoutOrNull(8_000) { data.granted() } }.orEmpty(), data.wanted())
-            } catch (e: Throwable) {
-                HealthState(HealthConnectClient.SDK_UNAVAILABLE, emptySet(), emptySet())
-            }
-            runOnUiThread { health = state; if (!isDestroyed) draw() }
-        }.start()
+        if (api.loggedIn && !busy) syncNow()
     }
 
     private fun draw() {
         list.removeAllViews()
-        try {
-            drawAll()
-        } catch (e: Throwable) {
-            text("Fehler beim Anzeigen: $e", 15f)
-        }
-    }
-
-    private fun drawAll() {
         text("Zuhause Schritte", 26f)
         if (message.isNotEmpty()) text(message, 16f)
         if (!api.loggedIn) return drawLogin()
@@ -144,11 +104,11 @@ class MainActivity : Activity() {
     }
 
     private fun drawHealth() {
-        val state = health ?: return text("Wird geprüft …", 15f)
-        when (state.status) {
+        val health = HealthData(this)
+        when (health.status()) {
             HealthConnectClient.SDK_AVAILABLE -> {
-                val granted = state.granted
-                val wanted = state.wanted
+                val granted = try { runBlocking { health.granted() } } catch (e: Exception) { emptySet() }
+                val wanted = try { health.wanted() } catch (e: Exception) { HealthData.PERMISSIONS }
                 if (granted.containsAll(HealthData.PERMISSIONS)) {
                     text("✓ Health Connect verbunden. In Samsung Health muss die Weitergabe an Health Connect eingeschaltet sein.", 15f)
                     if (!granted.containsAll(wanted)) text("Ohne Hintergrund-Erlaubnis kommen Daten der Uhr nur, wenn du diese App öffnest.", 15f)
@@ -185,12 +145,11 @@ class MainActivity : Activity() {
         message = start
         draw()
         Thread {
-            val result = try { work() } catch (e: Throwable) { e.message ?: "Das hat nicht geklappt: $e" }
+            val result = try { work() } catch (e: Exception) { e.message ?: "Das hat nicht geklappt." }
             runOnUiThread {
                 busy = false
                 message = result
                 if (!isDestroyed) draw()
-                if (api.loggedIn && health == null) loadHealth() // nach der ersten Anmeldung
             }
         }.start()
     }
@@ -207,12 +166,4 @@ class MainActivity : Activity() {
     private fun button(label: String, on: Boolean = true, click: (View) -> Unit) = list.addView(Button(this).apply { text = label; isEnabled = on; isAllCaps = false; minHeight = dp(48); setOnClickListener(click) })
 
     private companion object { const val REQUEST_ACTIVITY = 1; const val REQUEST_HEALTH = 2 }
-}
-
-private class CrashNote(private val context: Context, private val before: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
-    override fun uncaughtException(thread: Thread, error: Throwable) {
-        val at = error.stackTrace.firstOrNull { it.className.startsWith("de.zuhause") } ?: error.stackTrace.firstOrNull()
-        context.getSharedPreferences("crash", Context.MODE_PRIVATE).edit().putString("text", "$error\n$at".take(600)).commit()
-        before?.uncaughtException(thread, error)
-    }
 }

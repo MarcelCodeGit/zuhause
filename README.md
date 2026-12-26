@@ -241,7 +241,7 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
 
-**Version 2.2.2** (bunte Emojis, Einkaufsliste wieder mit Kacheln) braucht nur die ZIP.
+**Version 2.2.1** (bunte Emojis, Einkaufsliste wieder mit Kacheln) braucht nur die ZIP.
 
 **Version 2.1** (Blind Date) braucht die ZIP und `schema.sql` (Ergebnis: 24). Sie enthält alles Bisherige, auch 2.0 und 1.13.
 
