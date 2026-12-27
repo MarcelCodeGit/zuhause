@@ -143,6 +143,14 @@ export class SupabaseBackend {
     return res.data;
   }
 
+  // ----- Geteilten Link ansehen: Art, Titel, Preis, Datum … (null = nicht möglich) -----
+  async inspectLink(url) {
+    const res = await this.sb.functions.invoke('recipe-import', { body: { url, mode: 'any' } });
+    if (res.error || !res.data) return null;
+    // Ältere Fassung der Funktion kennt nur Rezepte
+    return res.data.kind ? res.data : { kind: 'recipe', title: res.data.title, image: res.data.image, recipe: res.data };
+  }
+
   // ----- Allgemeiner Tabellen-Zugriff -----
   async rpc(fn, args) {
     try { return check(await this.sb.rpc(fn, args)); } catch (e) { throw toAppError(e); }
@@ -278,6 +286,10 @@ export class DemoBackend {
       ingredients: ['250 g Spaghetti', '300 g Kirschtomaten', '1 Burrata', '2 Zehen Knoblauch', '3 EL Olivenöl', '1 Bund Basilikum', 'Salz und Pfeffer'],
       steps: ['Spaghetti in Salzwasser kochen.', 'Tomaten halbieren und mit Knoblauch in Olivenöl schmoren.', 'Pasta untermischen, Burrata darauf zupfen, mit Basilikum servieren.'],
     };
+  }
+  async inspectLink(url) {
+    await new Promise((r) => setTimeout(r, 250));
+    return window.__ZUHAUSE_LINK_MOCK ? window.__ZUHAUSE_LINK_MOCK(url) : null;
   }
   async schemaVersion() { return SCHEMA_VERSION; }
 
@@ -415,12 +427,13 @@ function demoSeed() {
     travel_watches: [
       {
         id: flightId, household_id: hid, kind: 'flight', title: 'Frankfurt → Mallorca',
-        params: { from: 'FRA', to: 'PMI', outbound: todayISO(150), return: todayISO(157), adults: 2, children: 0, stops: 1, out_from: 7, alert_low: true, sources: ['google_flights', 'skyscanner'] },
+        params: { from: 'FRA', to: 'PMI', outbound: todayISO(150), return: todayISO(157), adults: 2, children: 0, stops: 1, checked: 2, out_from: 7, alert_low: true, sources: ['google_flights', 'skyscanner'] },
         threshold: 200, currency: 'EUR', check_every_hours: 24, active: true,
         next_check_at: new Date(now + 5 * 3600e3).toISOString(), last_checked_at: iso(3 * 3600e3),
         last_price: 189, best_price: 189, last_notified_price: 189, last_error: null,
         last_result: {
           title: 'Condor · direkt', detail: 'FRA 07:00 → PMI 09:10 · 2 Std. 10 Min. · über Condor · Preis inkl. Rückflug',
+          trip: { from: 'FRA', to: 'PMI', o: todayISO(150), r: todayISO(157), airline: 'Condor', stops: 0, out: ['07:00', '09:10'], back: ['18:05', '20:20'] }, bag: { state: 'free', count: 2 },
           link: 'https://www.skyscanner.de', source: 'skyscanner', insight: { level: 'low', low: 210, high: 320 }, history: googleHistory(236),
           sources: [
             { source: 'google_flights', price: 214, title: 'Condor · direkt', link: 'https://www.google.com/travel/flights' },

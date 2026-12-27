@@ -303,5 +303,5 @@ test('Lauf mit "Überall hin" und Tiefstpreis-Alarm', async () => {
   assert.equal(f.last_notified_price, null, 'Tiefstpreis-Alarm ändert den Schwellen-Merker nicht');
   assert.equal(send.sent.length, 2);
   assert.match(plain(send.sent[0].payload.body), /^1 Ziel unter 80 €: Lissabon 74 €\.$/);
-  assert.match(plain(send.sent[1].payload.title), /^📉 FRA → PMI: 189 €$/);
+  assert.match(plain(send.sent[1].payload.title), /^📉 FRA → PMI: 95 € pro Person$/);
 });

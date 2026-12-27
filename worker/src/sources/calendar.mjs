@@ -4,11 +4,12 @@
 //  1. Kalender für eine Strecke (bei mehreren Flughäfen reihum, wie bei Skyscanner)
 //  2. Den günstigsten Termin aus allen Kalendern mit Google Flights genau prüfen – mit allen
 //     Flughäfen, Gepäck und Filtern. Nur dieser Preis zählt für Schwelle und Verlauf.
-import { round2, dayRange } from '../serpapi.mjs';
+import { round2, dayRange, hourWindow, googleHours } from '../serpapi.mjs';
 import { pickRoute } from './skyscanner.mjs';
 import { buildGoogleParams, parseGoogleFlights } from './google.mjs';
 import { berlinToday } from '../evaluate.mjs';
 
+export const MAX_SPAN = 5; // „7 bis 12 Nächte“ – mehr Längen auf einmal würden zu selten aktualisiert
 const KEEP_MS = 8 * 86400e3; // Kalender anderer Strecken so lange weiterverwenden
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -28,9 +29,43 @@ export function flexRange(params, today) {
   return { start, end, nights };
 }
 
-export function buildCalendarParams(watch, from, to, today) {
+// „7–10 Nächte“ → [7, 8, 9, 10]
+export function nightsList(params) {
+  const f = params?.flex || {};
+  const min = Math.max(0, Math.min(30, Number(f.nights) || 0));
+  const max = min ? Math.max(min, Math.min(30, min + MAX_SPAN, Number(f.nights_max) || min)) : min;
+  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
+}
+
+// Mehrere Reiselängen: jede Strecke mit jeder Länge, am längsten nicht geprüfte zuerst.
+// Schlüssel „MUC-FNC:8“. Ab 5 Kombinationen werden 2 Kalender pro Prüfung geholt.
+// „Wie genau suchen?“ → Kalender pro Prüfung und Termine, die Skyscanner nachprüft (wie PRECISION in der App)
+export const PRECISION = { save: { cal: 1, sky: 1 }, normal: { cal: 2, sky: 2 }, deep: { cal: 2, sky: 3 } };
+export const precisionOf = (watch) => PRECISION[watch.params?.precision] || null;
+
+// Die n günstigsten Termine über alle Kalender (jeder Termin nur einmal)
+export function topDates(calendars, n) {
+  const all = Object.entries(calendars || {}).filter(([k]) => k !== '__empty')
+    .flatMap(([key, v]) => (v.prices || []).map((e) => ({ ...e, route: key.split(':')[0] }))).sort((a, b) => a.p - b.p);
+  const seen = new Set();
+  return all.filter((e) => { const k = `${e.o}|${e.r}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, n);
+}
+
+export function comboPlan(watch, nowMs, calendar = {}) {
+  const routes = routeOrder(watch, 0);
+  const nights = nightsList(watch.params);
+  const list = nights.flatMap((_, k) => routes.map(([f, t], r) => { const n = nights[(r + k) % nights.length]; return { from: f, to: t, nights: n, key: `${f}-${t}:${n}` }; }));
+  const age = (c) => Date.parse(calendar[c.key]?.at || 0) || 0;
+  const hours = Math.max(3, Number(watch.check_every_hours) || 24);
+  const want = Math.min(list.length, precisionOf(watch)?.cal || (list.length > 4 ? 2 : 1));
+  const keepMs = Math.min(16 * 86400e3, Math.max(KEEP_MS, Math.ceil(list.length / want + 2) * hours * 3600e3));
+  return { list: list.map((c, i) => ({ c, i })).sort((a, b) => age(a.c) - age(b.c) || a.i - b.i).map((x) => x.c), want, keepMs };
+}
+
+export function buildCalendarParams(watch, from, to, today, nights = null) {
   const p = watch.params || {};
   const r = flexRange(p, today);
+  if (nights != null) r.nights = nights;
   const q = {
     engine: 'google_flights_calendar',
     departure_id: from,
@@ -46,6 +81,11 @@ export function buildCalendarParams(watch, from, to, today) {
   if (r.nights > 0) q.round_trip_days = r.nights;
   if (p.children) q.children = p.children;
   if (p.stops) q.stops = p.stops;
+  // Abflugzeiten gleich im Kalender filtern, sonst gewinnt ein Termin, den es zu eurer Zeit gar nicht gibt
+  const out = hourWindow(p.out_from, p.out_to);
+  const back = hourWindow(p.back_from, p.back_to);
+  if (out) q.outbound_times = googleHours(out);
+  if (back && r.nights > 0) q.return_times = googleHours(back);
   return q;
 }
 
@@ -58,13 +98,13 @@ export function parseCalendar(json) {
 }
 
 // Kalender je Strecke merken: { 'MUC-PMI': { at, prices } } – veraltete Strecken fallen raus
-export function mergeCalendars(previous, key, entries, nowMs, range) {
+export function mergeCalendars(previous, key, entries, nowMs, range, keepMs = KEEP_MS) {
   const out = {};
   const inRange = (e) => e.o >= range.start && (!range.end || e.o <= range.end);
   for (const [k, v] of Object.entries(previous && typeof previous === 'object' ? previous : {})) {
     if (k === '__empty') { out.__empty = v; continue; }
     if (k === key || !v || !Array.isArray(v.prices)) continue;
-    if (nowMs - Date.parse(v.at || 0) > KEEP_MS) continue;
+    if (nowMs - Date.parse(v.at || 0) > keepMs) continue;
     const prices = v.prices.filter(inRange);
     if (prices.length) out[k] = { at: v.at, prices };
   }
@@ -110,27 +150,43 @@ export async function googleCalendar(watch, ctx) {
   if (!range.end || range.end < range.start) return { price: null, link: null, title: null, detail: 'Der Zeitraum ist vorbei', calendar: {}, count: 0 };
   // Strecken reihum. Strecken ohne Flüge (z. B. kein Direktflug ab FDH) werden 8 Tage übersprungen,
   // und ist eine Strecke leer, wird in derselben Prüfung gleich die nächste versucht (max. 3 Kalender).
-  const routes = routeOrder(watch, nowMs);
   const deadPrev = watch.last_result?.calendar?.__empty || {};
   const dead = {};
   for (const [k, at] of Object.entries(deadPrev)) if (nowMs - Date.parse(at || 0) <= KEEP_MS) dead[k] = at;
   let calendar = stripMeta(watch.last_result?.calendar);
-  const todo = routes.filter(([f, t]) => !dead[`${f}-${t}`]);
-  const queue = (todo.length ? todo : routes).slice(0, 3);
-  for (const [from, to] of queue) {
-    const { json, empty } = await ctx.call(buildCalendarParams(watch, from, to, today));
+  const ranged = nightsList(watch.params).length > 1 || Boolean(precisionOf(watch));
+  const plan = ranged ? comboPlan(watch, nowMs, calendar)
+    : { list: routeOrder(watch, nowMs).map(([from, to]) => ({ from, to, nights: null, key: `${from}-${to}` })), want: 1, keepMs: KEEP_MS };
+  const todo = plan.list.filter((c) => !dead[c.key]);
+  let hits = 0;
+  for (const { from, to, nights, key } of (todo.length ? todo : plan.list).slice(0, 3)) {
+    const { json, empty } = await ctx.call(buildCalendarParams(watch, from, to, today, nights));
     const entries = empty ? [] : parseCalendar(json);
-    calendar = mergeCalendars(calendar, `${from}-${to}`, entries, nowMs, range);
-    if (entries.some((e) => e.o >= range.start && (!range.end || e.o <= range.end))) { delete dead[`${from}-${to}`]; break; }
-    dead[`${from}-${to}`] = new Date(nowMs).toISOString();
+    calendar = mergeCalendars(calendar, key, entries, nowMs, range, plan.keepMs);
+    if (entries.some((e) => e.o >= range.start && (!range.end || e.o <= range.end))) {
+      delete dead[key];
+      if (++hits >= plan.want) break;
+      continue;
+    }
+    dead[key] = new Date(nowMs).toISOString();
   }
   if (Object.keys(dead).length) calendar.__empty = dead;
-  const best = cheapest(calendar);
+  const top = cheapest(calendar);
+  const best = top && { ...top, route: top.route.split(':')[0] };
   if (!best) return { price: null, link: null, title: null, detail: watch.params?.stops === '1' || watch.params?.stops === 1 ? 'Im Zeitraum keine Direktflüge gefunden' : 'Im Zeitraum gerade keine Flüge gefunden', calendar, count: 0 };
-  if (ctx && typeof ctx === 'object') ctx.flexBest = best; // für Skyscanner in derselben Prüfung
+  if (ctx && typeof ctx === 'object') {
+    ctx.flexBest = best; // für Skyscanner in derselben Prüfung
+    ctx.flexTop = topDates(calendar, precisionOf(watch)?.sky || 1);
+  }
   const exact = { ...watch, params: { ...watch.params, outbound: best.o, return: best.r || null } };
-  const second = await ctx.call(buildGoogleParams(exact));
+  const exactParams = buildGoogleParams(exact);
+  const second = await ctx.call(exactParams);
   const parsed = second.empty ? { price: null } : parseGoogleFlights(second.json, exact);
+  if (parsed.offers) ctx.google = { params: exactParams, offers: parsed.offers };
+  // Genauer Preis zurück in den Kalender: Sonst gewinnt ein alter Lockpreis tagelang immer wieder
+  const entry = calendar[top.route]?.prices.find((e) => e.o === top.o && e.r === top.r);
+  if (entry && parsed.price == null) calendar[top.route].prices = calendar[top.route].prices.filter((e) => e !== entry);
+  else if (entry && !(watch.params?.bags > 0) && parsed.price > entry.p) { entry.p = parsed.price; delete entry.low; }
   const [bf, bt] = best.route.split('-');
   return {
     ...parsed,

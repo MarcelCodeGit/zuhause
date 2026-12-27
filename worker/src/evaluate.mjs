@@ -65,8 +65,11 @@ export function decide(watch, price, now = new Date()) {
 export function buildNotification(watch, result, { again = false, low = false, previousBest = null, sourceLabel = '', via = '' } = {}) {
   const currency = watch.currency || 'EUR';
   const emoji = low ? '📉' : KIND_EMOJI[watch.kind] || '🔔';
-  const price = money(result.price, currency);
-  const threshold = money(Number(watch.threshold), currency);
+  // Flüge: Preis pro Person, wie auf den Vergleichsportalen
+  const people = watch.kind === 'flight' ? Math.max(1, (Number(watch.params?.adults) || 1) + (Number(watch.params?.children) || 0)) : 1;
+  const each = (v) => money(people > 1 ? Math.round(Number(v) / people) : Number(v), currency);
+  const price = `${each(result.price)}${people > 1 ? ' pro Person' : ''}`;
+  const threshold = each(watch.threshold);
   const viaText = via ? (via === 'direkt beim Anbieter' ? ' (direkt beim Anbieter)' : ` über ${via}`) : '';
   let body;
   if (watch.kind === 'explore') {
@@ -80,9 +83,10 @@ export function buildNotification(watch, result, { again = false, low = false, p
     const where = (sourceLabel
       ? ` Bei ${sourceLabel}${viaText}${result.title ? `: ${result.title}` : ''}`
       : (result.title ? ` ${result.title}` : ''))
-      + (result.best?.o ? ` · Termin ${dayRange(result.best.o, result.best.r)}` : '');
+      + (watch.params?.flex && result.trip?.o ? ` · Termin ${dayRange(result.trip.o, result.trip.r)}` : result.best?.o ? ` · Termin ${dayRange(result.best.o, result.best.r)}` : '')
+      + ({ free: ' · Koffer inklusive', fee: ' · inkl. Koffer', none: ' · ohne Koffer', unknown: ' · Kofferpreis unbekannt' }[result.bag?.state] || '');
     body = low
-      ? `Neuer Tiefstpreis – vorher ${money(previousBest, currency)}, eure Schwelle liegt bei ${threshold}.${where}`
+      ? `Neuer Tiefstpreis – vorher ${each(previousBest)}, eure Schwelle liegt bei ${threshold}.${where}`
       : `${again ? 'Noch günstiger! ' : ''}Unter eurer Schwelle von ${threshold}.${where}`;
   }
   const what = watch.kind === 'explore' && result.title ? ` ${String(result.title).split(',')[0]}` : '';

@@ -112,7 +112,7 @@ export function calendarView(w) {
       title: titleOf(e),
       body: [
         h('p', { class: 'hint', style: { marginTop: 0 }, text: [dateOf(e.day).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), e.time ? `${e.time} Uhr` : null].filter(Boolean).join(' · ') }),
-        e.note ? h('p', { text: e.note }) : null,
+        e.note ? h('p', { style: { whiteSpace: 'pre-line', overflowWrap: 'anywhere' } }, e.note.split(/(https:\/\/\S+)/).map((t, i) => (i % 2 ? h('a', { href: t, target: '_blank', rel: 'noopener noreferrer', text: `Zu ${t.split('/')[2].replace(/^www\./, '')}` }) : t))) : null,
         series.length > 1 ? h('p', { class: 'hint', text: `Teil einer Serie mit ${series.length} Terminen (${dateOf(series[0].day).toLocaleDateString('de-DE')} – ${dateOf(series[series.length - 1].day).toLocaleDateString('de-DE')}).` }) : null,
         h('div', { class: 'list' },
           row('edit', 'Bearbeiten', 'Nur dieser Termin', () => { sheet.close(); openEditor(e); }),

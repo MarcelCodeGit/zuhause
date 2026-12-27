@@ -241,7 +241,15 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
 
-**Version 2.2.1** (bunte Emojis, Einkaufsliste wieder mit Kacheln) braucht nur die ZIP.
+**Version 2.5** (Preiswächter: Reiselänge von–bis, Preis pro Person, Daten nachträglich ändern) braucht nur die ZIP.
+
+**Version 2.6** (Preiswächter neu: Karte mit Flugzeiten und Koffer, „Flug per Link“ aus Skyscanner, „Wie genau suchen?“, Übersicht der Suchen) braucht nur die ZIP.
+
+**Version 2.4** (über 400 weitere Lebensmittel-Bilder) braucht nur die ZIP.
+
+**Version 2.3** (Teilen an Zuhause, eigene Bilder für Käse, Nudeln, Möbel …) braucht nur die ZIP. Damit Preise, Titel und Termine von Webseiten gelesen werden, zusätzlich in Supabase → Edge Functions → `recipe-import` den Code durch `supabase/functions/recipe-import/index.ts` ersetzen und **Deploy** tippen.
+
+**Version 2.2.2** (bunte Emojis, Einkaufsliste wieder mit Kacheln) braucht nur die ZIP.
 
 **Version 2.1** (Blind Date) braucht die ZIP und `schema.sql` (Ergebnis: 24). Sie enthält alles Bisherige, auch 2.0 und 1.13.
 
@@ -347,3 +355,9 @@ Mit `.github/workflows/update.yml` im Repo genügt es, die `zuhause-update-….z
 ## Blind Date
 
 Unter **Wir → Dates → Blind Date** plant eine Person ein Date, die andere sieht nur Tag, Uhrzeit, „Gut zu wissen“ und Hinweise an dem Tag, den ihr dafür festlegt. Aufgelöst wird zur Startzeit, eine Stunde vorher oder per Knopf. Der Plan liegt in einer eigenen Tabelle, die der Server der anderen Person vorher nicht ausliefert. Im gemeinsamen Kalender steht nur „Blind Date“. Notizen bleiben immer privat.
+
+## Teilen an Zuhause
+
+- **Android:** in einer anderen App auf **Teilen → Zuhause** (Links, Text, Fotos). Dafür muss Zuhause über Chrome installiert sein. Taucht es nicht auf oder nimmt keine Fotos an: App entfernen und neu installieren, die Daten bleiben online.
+- **iPhone und PC:** Link kopieren und auf **Heute** in die Eingabezeile einfügen.
+- Die App schlägt vor, wohin es gehört (Rezept, Anschaffung, Termin, Date-Idee, Reise, Einkauf). Gespeichert wird erst nach dem Antippen. Fotos werden auf dem Gerät gelesen und nicht hochgeladen.

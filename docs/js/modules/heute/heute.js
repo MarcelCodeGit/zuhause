@@ -11,6 +11,7 @@ import { advice, occurrences } from '../wir/costs.js';
 import { SPORTS, mondayOf, weekSummary } from '../wir/sport.js';
 import { progressOf } from '../wir/bucket.js';
 import { READY, ROADMAP } from '../lernen/curriculum.js';
+import { travellers, niceTitle } from '../travel/common.js';
 import { parseQuick, parseQuestion } from './quick.js';
 import { BLIND_TABLES, activeBlind, blindCard, refreshBlind, startOf } from './blind.js';
 import { answerOf, isOpen, vote, whenText, propose } from './proposals.js';
@@ -50,7 +51,7 @@ export default {
     const open = h('section', { class: 'card today-open', 'aria-label': 'Noch offen' });
     const blind = h('div', { class: 'blind-list' });
     const tiles = h('div', { class: 'today-tiles' });
-    const input = h('input', { type: 'text', placeholder: 'Milch, Laufen 35 Min. …', enterkeyhint: 'done', autocomplete: 'off', maxlength: '500', 'aria-label': 'Eintragen: Einkauf, Sport, Kosten, Termin' });
+    const input = h('input', { type: 'text', placeholder: 'Milch, Laufen 35 Min. …', enterkeyhint: 'done', autocomplete: 'off', maxlength: '1500', 'aria-label': 'Eintragen: Einkauf, Sport, Kosten, Termin oder Link' });
     const form = h('form', { class: 'today-line', onsubmit: (e) => { e.preventDefault(); submit(); } }, input,
       h('button', { class: 'icon-btn', type: 'submit', 'aria-label': 'Eintragen' }, icon('up')));
     root.classList.add('today');
@@ -147,9 +148,10 @@ export default {
         const ws = c.travel_watches.all().filter((w) => w.active && w.last_price != null);
         if (!ws.length) return null;
         const w = ws.sort((a, b) => a.last_price / (a.threshold || 1e9) - b.last_price / (b.threshold || 1e9))[0];
-        const diff = Number(w.threshold) - Number(w.last_price);
-        const name = w.title.split('→').pop().trim();
-        return { l: name, v: fmtPrice(w.last_price, w.currency), s: !w.threshold ? 'aktueller Preis' : diff >= 0 ? `${fmtPrice(diff, w.currency)} unter der Grenze` : `${fmtPrice(-diff, w.currency)} über der Grenze`, a: gaugeArt(w.threshold ? Math.min(1, w.last_price / (w.threshold * 1.5)) : 0.5), go: '#/reisen' };
+        const n = w.kind === 'flight' ? travellers(w) : 1; // Flüge immer pro Person
+        const diff = Math.round((Number(w.threshold) - Number(w.last_price)) / n);
+        const name = niceTitle(w).split(/→| nach /).pop().trim();
+        return { l: name, v: fmtPrice(n > 1 ? Math.round(w.last_price / n) : w.last_price, w.currency), s: !w.threshold ? 'aktueller Preis' : diff >= 0 ? `${fmtPrice(diff, w.currency)} unter der Grenze` : `${fmtPrice(-diff, w.currency)} über der Grenze`, a: gaugeArt(w.threshold ? Math.min(1, w.last_price / (w.threshold * 1.5)) : 0.5), go: '#/reisen' };
       },
       next(today) {
         const now = `${String(new Date().getHours()).padStart(2, '0')}:00`;
@@ -263,6 +265,7 @@ export default {
     async function submit() {
       const text = input.value.trim();
       if (!text) { input.focus(); return; }
+      if (/https?:\/\/\S+/i.test(text)) { input.value = ''; (await import('../../share.js')).openShare(ctx, { text }); return; }
       const q = parseQuestion(text, todayISO());
       if (q) { input.value = ''; answer(q); return; }
       const entries = parseQuick(text, todayISO());

@@ -1,10 +1,10 @@
 // Formular: Preiswächter anlegen oder bearbeiten
 import { h, icon, toast, openSheet, todayISO, nightsBetween } from '../../ui.js';
-import { AIRPORTS, AIRPORT_NAME, HOME_AIRPORTS, cleanCodes, codesValid, placeLabel } from './airports.js';
+import { AIRPORTS, AIRPORT_NAME, HOME_AIRPORTS, cleanCodes, codesValid, placeLabel, toCodes } from './airports.js';
 import {
   KINDS, SOURCES, DEFAULT_SOURCES, INTERVALS, FREE_SEARCHES, WORKER_EVERY_H, STOPS, RATINGS, DURATIONS, INTERESTS,
   MAX_HOURS, FROM_HOURS, TO_HOURS, sourcesOf, checksPerMonth, searchesPerMonth, monthChoices, lastDayOfMonth, monthText, clampInt,
-  NEW_KINDS, NIGHTS, BAGS, isStay,
+  NEW_KINDS, NIGHTS, BAGS, isStay, MAX_SPAN, flexPlan, PRECISION, PLAN_LIMIT, STOPS_ORDER, checkedChoices, flightTitle,
 } from './common.js';
 
 // existing: Wächter zum Bearbeiten · template: Wächter als Vorlage für einen neuen (ohne Daten)
@@ -57,20 +57,49 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     return wrap;
   };
   const homeDefault = HOME_AIRPORTS.join(', ');
+  const flightDefault = 'MUC, STR'; // weniger Flughäfen = schneller alles durchsucht
 
   // ----- Flug -----
-  const from = h('input', { class: 'input', list: 'dl-airports', 'aria-label': 'Von: Flughafen-Codes', value: p.from || homeDefault, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. MUC, STR oder ZRH' });
-  const to = h('input', { class: 'input', list: 'dl-airports', value: p.to || '', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. PMI' });
+  const from = h('input', { class: 'input', list: 'dl-airports', 'aria-label': 'Von: Flughafen-Codes', value: p.from || flightDefault, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'z. B. MUC, STR oder ZRH' });
+  const to = h('input', { class: 'input', list: 'dl-airports', value: p.to ? cleanCodes(p.to).split(',').map((c) => (AIRPORT_NAME[c] ? `${AIRPORT_NAME[c]} (${c})` : c)).join(', ') : '', autocomplete: 'off', placeholder: 'z. B. Madeira oder PMI' });
   const outbound = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.outbound || '' });
   const ret = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.return || '' });
-  const stops = segmented(STOPS, p.stops ?? 0);
+  const stops = segmented(STOPS_ORDER, Number(p.stops ?? (base ? 0 : 1)));
+  // Koffer zum Aufgeben: keiner, einer oder für alle
+  let checked = Number(p.checked) || 0;
+  const bagWrap = h('div', { class: 'segmented equal', role: 'group', 'aria-label': 'Koffer zum Aufgeben' });
+  const headCount = () => clampInt(adults.value, 1, 9, 1) + clampInt(children.value, 0, 8, 0);
+  const drawBags = () => {
+    if (checked > 1) checked = headCount();
+    bagWrap.replaceChildren(...checkedChoices(headCount()).map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(v === checked), text: label, onclick: () => { checked = v; drawBags(); updateBudget(); } })));
+  };
+  let precision = PRECISION[p.precision] ? p.precision : 'normal';
+  const precSeg = segmented(Object.entries(PRECISION).map(([k, v]) => [k, v.label]), precision, (v) => { precision = v; updateBudget(); });
   // Feste oder flexible Daten
   const nextMonth = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; })();
   const plusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-  const dateMode = segmented([['fixed', 'Feste Daten'], ['flex', 'Flexibel']], p.flex ? 'flex' : 'fixed', () => { syncDateMode(); updateBudget(); drawSources(); });
+  const dateMode = segmented([['fixed', 'Feste Daten'], ['flex', 'Flexibel']], p.flex || !base ? 'flex' : 'fixed', () => { syncDateMode(); updateBudget(); drawSources(); });
   const flexStart = h('input', { class: 'input', type: 'date', min: todayISO(1), value: p.flex?.start || nextMonth });
   const flexEnd = h('input', { class: 'input', type: 'date', min: todayISO(2), value: p.flex?.end || plusDays(p.flex?.start || nextMonth, 30) });
   const flexNights = select(NIGHTS, p.flex?.nights ?? 7);
+  const flexMax = h('select', { class: 'input' });
+  const drawMax = (want) => {
+    const min = Number(flexNights.value);
+    const pick = Math.min(min + MAX_SPAN, Math.max(min, want || min));
+    flexMax.replaceChildren(...Array.from({ length: MAX_SPAN + 1 }, (_, i) => min + i).map((n) => h('option', { value: String(n), text: n === min ? `genau ${n}` : `${n} Nächte`, selected: n === pick })));
+    maxField.hidden = min === 0;
+  };
+  const flexNow = () => ({ nights: Number(flexNights.value), nights_max: Number(flexNights.value) ? Number(flexMax.value) : 0 });
+  const flexHint = h('span', { class: 'hint' });
+  const drawFlexHint = () => {
+    const f = flexNow();
+    const { combos } = flexPlan({ from: from.value, to: toCodes(to.value), flex: f });
+    const per = Math.min(PRECISION[precision].cal, combos);
+    const days = Math.ceil(combos / per) * PRECISION[precision].h / 24;
+    flexHint.textContent = f.nights_max > f.nights
+      ? `Prüft ${f.nights_max - f.nights + 1} Reiselängen. Nach etwa ${days} Tagen ist alles einmal durch, danach wird es laufend aufgefrischt.`
+      : 'Google sucht jeden Abflugtag im Zeitraum ab, der günstigste Termin wird genau nachgeprüft.';
+  };
   const bags = segmented(BAGS, p.bags > 0 ? 1 : 0, () => { drawSources(); updateBudget(); });
   const outFrom = select(FROM_HOURS, p.out_from ?? 0);
   const outTo = select(TO_HOURS, p.out_to ?? 24);
@@ -78,9 +107,11 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   const backTo = select(TO_HOURS, p.back_to ?? 24);
   const maxHours = select(MAX_HOURS, p.max_hours ?? 0);
   const backRow = h('div', { class: 'field' }, h('span', { text: 'Rückflug: Abflug zwischen' }), h('div', { class: 'row' }, backFrom, backTo));
-  const hasFlightFilters = [p.out_from, p.back_from, p.max_hours].some((v) => v > 0) || [p.out_to, p.back_to].some((v) => v != null && v < 24);
+  const hasFlightFilters = [p.out_from, p.back_from, p.max_hours, p.bags].some((v) => v > 0) || [p.out_to, p.back_to].some((v) => v != null && v < 24);
   const flightMore = h('details', { class: 'more-filters', open: hasFlightFilters },
-    h('summary', {}, icon('filter'), 'Mehr Filter: Abflugzeiten, Flugdauer'),
+    h('summary', {}, icon('filter'), 'Mehr Filter: Trolley, Abflugzeiten, Flugdauer'),
+    h('div', { class: 'field' }, h('span', { text: 'Handgepäck' }), bags.el,
+      h('span', { class: 'hint', text: 'Trolley = großes Handgepäck. Google rechnet die Gebühr ein, Skyscanner kennt sie nicht und zählt dann nur als Vergleich.' })),
     h('div', { class: 'field' }, h('span', { text: 'Hinflug: Abflug zwischen' }), h('div', { class: 'row' }, outFrom, outTo)),
     backRow,
     field('Flugdauer je Strecke', maxHours, 'Google filtert direkt bei der Suche, bei Skyscanner sortiert die App aus.'));
@@ -108,7 +139,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   // ----- Für alle -----
   const adults = num(p.adults ?? 2, 1, 9);
   const children = num(p.children ?? 0, 0, 8);
-  const threshold = h('input', { class: 'input', type: 'number', inputmode: 'decimal', min: '1', step: '1', value: existing ? String(Number(existing.threshold)) : template ? String(Number(template.threshold)) : '', placeholder: 'z. B. 250' });
+  const threshold = h('input', { class: 'input', type: 'number', inputmode: 'decimal', min: '1', step: '1', value: base ? String(kind === 'flight' ? Math.round(Number(base.threshold) / ((Number(p.adults) || 1) + (Number(p.children) || 0))) : Number(base.threshold)) : '', placeholder: 'z. B. 250' });
   const interval = h('select', { class: 'input' }, INTERVALS.map(([v, label]) => h('option', { value: String(v), text: label, selected: v === (base?.check_every_hours ?? 24) })));
   const title = h('input', { class: 'input', value: existing?.title || '', maxlength: '80' });
   const alertLow = check(p.alert_low, 'Auch bei neuem Tiefstpreis melden', 'Eine Nachricht, sobald der Preis deutlich unter alles bisher Gesehene fällt – auch wenn er noch über eurer Schwelle liegt.');
@@ -144,7 +175,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       },
     }, set.has(id) ? icon('check') : null, src.label)));
     sourceHint.textContent = [
-      flexMode ? `Flexible Daten: Google Flights sucht im Preiskalender den günstigsten Termin und prüft ihn genau (2 Suchen).${set.has('skyscanner') ? ' Skyscanner prüft denselben Termin zusätzlich – inkl. Reiseportale wie Mytrip, Opodo & Co. (+1 Suche).' : ''}` : 'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
+      flexMode ? `Flexible Daten: Google Flights sucht im Preiskalender den günstigsten Termin und prüft ihn genau.${set.has('skyscanner') ? ' Skyscanner prüft denselben Termin zusätzlich – inkl. Reiseportale wie Mytrip, Opodo & Co. (+1 bis 3 Suchen).' : ''}` : 'Alle Preise wie bei einer Suche aus Deutschland. Jede Quelle kostet pro Suche 1 von euren Gratis-Suchen.',
       kind === 'flight' && set.has('skyscanner') && bags.value ? 'Skyscanner kennt keine Gepäckgebühren: Mit Trolley wird sein Preis nur zum Vergleich angezeigt und löst keinen Alarm aus.' : '',
       kind === 'flight' && !flexMode && set.has('skyscanner') && !bags.value ? 'Bei mehreren Flughäfen nimmt Skyscanner pro Suche einen davon und wechselt reihum – Google Flights sucht alle auf einmal.' : '',
       kind === 'explore' ? 'Google sucht dafür selbst die günstigsten Termine im gewählten Zeitraum.' : '',
@@ -154,26 +185,30 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
   const error = h('div', { class: 'form-error', role: 'alert' });
 
   const fixedDates = h('div', { class: 'row' }, field('Hinflug', outbound), field('Rückflug', ret, 'leer = nur Hinflug'));
+  const maxField = field('Höchstens', flexMax);
+  drawMax(p.flex?.nights_max);
   const flexDates = h('div', {},
     h('div', { class: 'row' }, field('Abflug frühestens', flexStart), field('Abflug spätestens', flexEnd)),
-    field('Wie lange?', flexNights, 'Google sucht jeden Abflugtag im Zeitraum ab und prüft den günstigsten Termin genau nach. Kostet 2 Suchen pro Prüfung.'));
+    h('div', { class: 'row' }, field('Mindestens', flexNights), maxField), h('div', { class: 'field' }, flexHint));
   const syncDateMode = () => {
     const flex = dateMode.value === 'flex';
     fixedDates.hidden = flex;
     flexDates.hidden = !flex;
     backRow.hidden = flex ? Number(flexNights.value) === 0 : !ret.value;
   };
-  flexNights.addEventListener('change', syncDateMode);
+  let lastMin = Number(flexNights.value);
+  flexNights.addEventListener('change', () => { const now = Number(flexNights.value); drawMax(Number(flexMax.value) > lastMin ? Number(flexMax.value) : now); lastMin = now; syncDateMode(); updateBudget(); });
+  flexMax.addEventListener('change', () => updateBudget());
   flexStart.addEventListener('change', () => { if (flexEnd.value <= flexStart.value) flexEnd.value = plusDays(flexStart.value, 30); flexEnd.min = flexStart.value; });
   const flightBox = h('div', {},
     h('div', { class: 'field' }, h('span', { text: 'Von' }), homeChips(from), from,
-      h('span', { class: 'hint', text: 'Weitere Flughäfen als Code mit Komma dazuschreiben, z. B. „ZRH“. Alle zusammen zählen als eine Suche.' })),
-    field('Nach', to, 'Flughafen-Code, z. B. PMI – mehrere mit Komma.'),
+      h('span', { class: 'hint', text: 'Weitere als Code mit Komma, z. B. „ZRH“. Weniger Flughäfen heißt: schneller alles durchsucht.' })),
+    field('Nach', to, 'Ort oder Flughafen-Code, mehrere mit Komma.'),
     h('div', { class: 'field' }, h('span', { text: 'Reisedaten' }), dateMode.el),
     fixedDates, flexDates,
     h('div', { class: 'field' }, h('span', { text: 'Umstiege' }), stops.el),
-    h('div', { class: 'field' }, h('span', { text: 'Gepäck pro Person' }), bags.el,
-      h('span', { class: 'hint', text: 'Trolley = großes Handgepäck (meist 8–10 kg). Google rechnet die Gepäckgebühren der Airlines in den Preis ein. Koffer zum Aufgeben kann die App nicht mitprüfen.' })),
+    h('div', { class: 'field' }, h('span', { text: 'Koffer zum Aufgeben' }), bagWrap,
+      h('span', { class: 'hint', text: 'Der Kofferpreis kommt von Google und wird dazugerechnet. Gibt es dort keinen, steht „Koffer unbekannt“ dabei.' })),
     flightMore);
   const exploreBox = h('div', {},
     h('p', { class: 'hint', style: { margin: '0 0 14px' }, text: 'Kein festes Ziel? Die App sucht die günstigsten Reiseziele ab eurem Flughafen und meldet sich, wenn eins unter eure Schwelle fällt.' }),
@@ -205,31 +240,48 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     stayBox.hidden = groupOf(kind) !== 'stay';
     bedroomsField.hidden = kind === 'hotel';
     thresholdLabel.textContent = {
-      flight: 'Höchstpreis in € (alle Reisenden zusammen, inkl. Rückflug)',
+      flight: 'Melden unter … € pro Person (inkl. Rückflug)',
       explore: 'Melden, wenn ein Ziel weniger kostet als … € (Hin & zurück, alle Reisenden)',
     }[kind] || 'Höchstpreis in € für den ganzen Aufenthalt';
     title.placeholder = autoTitle();
+    drawEach();
     drawSources();
     updateBudget();
   };
   const autoTitle = () => {
-    if (kind === 'flight') return `${placeLabel(from.value) || 'Start'} → ${placeLabel(to.value) || 'Ziel'}`;
+    if (kind === 'flight') return flightTitle({ from: cleanCodes(from.value), to: cleanCodes(toCodes(to.value)), ...(dateMode.value === 'flex' ? { flex: { start: flexStart.value, end: flexEnd.value } } : { outbound: outbound.value }) });
     if (kind === 'explore') {
       const when = month.value ? `im ${monthText({ ym: month.value }).split(' ')[0]}` : '– überall hin';
       return `Ab ${placeLabel(exploreFrom.value) || 'Start'} ${when}`;
     }
     return `${KINDS[kind].label} ${destination.value.trim() || ''}`.trim();
   };
+  const isFlex = () => kind === 'flight' && dateMode.value === 'flex';
+  const everyH = () => (isFlex() ? PRECISION[precision].h : Number(interval.value));
   const updateBudget = () => {
-    const perCheck = kind === 'flight' && dateMode.value === 'flex' ? 2 + (chosen.flight.has('skyscanner') ? 1 : 0)
+    intervalField.hidden = isFlex();
+    precField.hidden = !isFlex();
+    const perCheck = kind === 'flight' && isFlex() ? Math.min(PRECISION[precision].cal, flexPlan({ from: from.value, to: toCodes(to.value), flex: flexNow() }).combos) + 1 + (chosen.flight.has('skyscanner') ? PRECISION[precision].sky : 0)
       : [...chosen[groupOf(kind)]].length || 1;
-    const mine = checksPerMonth(Number(interval.value)) * perCheck;
+    const mine = checksPerMonth(everyH()) * perCheck + (isFlex() && checked ? PRECISION[precision].bag : 0);
     const others = watches.all().filter((w) => w.active && w.id !== existing?.id).reduce((s, w) => s + searchesPerMonth(w), 0);
-    budget.textContent = `Braucht ca. ${mine} Suchen im Monat – zusammen mit den anderen ${mine + others} von ${FREE_SEARCHES} gratis.`;
-    budget.style.color = mine + others > FREE_SEARCHES - 10 ? 'var(--danger)' : '';
+    drawFlexHint();
+    const free = PLAN_LIMIT - mine - others;
+    const every = everyH() < 24 ? `Alle ${everyH()} Stunden` : everyH() === 24 ? 'Jeden Tag' : `Alle ${everyH() / 24} Tage`;
+    budget.textContent = `${every}, etwa ${mine} Suchen im Monat. ${free >= 0 ? `Danach bleiben noch ${free} frei.` : `Das sind ${-free} mehr, als gratis geht.`}`;
+    budget.style.color = free < 0 ? 'var(--danger)' : '';
   };
   const syncBackRow = () => syncDateMode();
-  for (const el of [from, to, destination, exploreFrom]) el.addEventListener('input', () => { title.placeholder = autoTitle(); });
+  // Schwelle gilt für alle zusammen – Portale zeigen oft den Preis für eine Person
+  const each = h('span', { class: 'hint' });
+  const drawEach = () => {
+    const n = clampInt(adults.value, 1, 9, 1) + clampInt(children.value, 0, 8, 0);
+    const v = Number(String(threshold.value).replace(',', '.'));
+    each.textContent = kind === 'flight' || kind === 'explore' ? (n > 1 && v > 0 ? (kind === 'flight' ? `Pro Person, gesamt ${Math.round(v * n)} €.` : `Das sind ${Math.round(v / n)} € pro Person.`) : '') : '';
+    drawBags();
+  };
+  for (const el of [threshold, adults, children]) el.addEventListener('input', drawEach);
+  for (const el of [from, to, destination, exploreFrom]) el.addEventListener('input', () => { title.placeholder = autoTitle(); updateBudget(); });
   month.addEventListener('change', () => { title.placeholder = autoTitle(); });
   interval.addEventListener('change', updateBudget);
   outbound.addEventListener('change', () => { ret.min = outbound.value || todayISO(1); });
@@ -242,15 +294,17 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     }
   });
 
+  const precField = h('div', { class: 'field' }, h('span', { text: 'Wie genau suchen?' }), precSeg.el);
+  const intervalField = field('Wie oft suchen?', interval);
   const sheet = openSheet({
-    title: existing ? 'Preiswächter bearbeiten' : 'Neuer Preiswächter',
+    title: existing ? 'Preiswächter ändern' : 'Neuer Preiswächter',
     body: [
       kindGrid, flightBox, exploreBox, stayBox,
       h('div', { class: 'row' }, field('Erwachsene', adults), field('Kinder', children)),
       h('div', { class: 'field' }, h('span', { text: 'Wo suchen?' }), sourceChips, sourceHint),
-      h('label', { class: 'field' }, thresholdLabel, threshold),
+      h('label', { class: 'field' }, thresholdLabel, threshold, each),
+      precField, intervalField, budget,
       alertLow.el,
-      field('Wie oft suchen?', interval), budget,
       field('Name (optional)', title),
       error,
     ],
@@ -259,6 +313,8 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       h('button', { class: 'btn', type: 'button', text: existing ? 'Speichern' : 'Wächter starten', onclick: save }),
     ],
   });
+  const oldTitle = kind === 'flight' ? `${placeLabel(p.from)} → ${placeLabel(p.to)}` : ''; // Namen aus Versionen vor 2.6
+  const firstTitle = autoTitle(); // automatischer Name wandert mit, ein eigener bleibt
   drawKinds();
   syncBackRow();
   updateBudget();
@@ -269,7 +325,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     const people = { adults: clampInt(adults.value, 1, 9, 2), children: clampInt(children.value, 0, 8, 0) };
     let params;
     if (kind === 'flight') {
-      if (!codesValid(from.value) || !codesValid(to.value)) return fail('Bitte gültige Flughafen-Codes angeben (3 Buchstaben, z. B. MUC).');
+      if (!codesValid(from.value) || !codesValid(toCodes(to.value))) return fail('Diesen Ort kenne ich nicht. Bitte einen Flughafen-Code eintragen, z. B. FNC für Madeira.');
       const flex = dateMode.value === 'flex';
       if (flex) {
         if (!flexStart.value || flexStart.value <= today) return fail('Bitte ein frühestes Abflugdatum in der Zukunft wählen.');
@@ -284,8 +340,11 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
       const roundTrip = flex ? Number(flexNights.value) > 0 : Boolean(ret.value);
       if (roundTrip && hours.back_from >= hours.back_to) return fail('Rückflug: Die frühste Abflugzeit muss vor der spätesten liegen.');
       params = flex
-        ? { from: cleanCodes(from.value), to: cleanCodes(to.value), flex: { start: flexStart.value, end: flexEnd.value, nights: Number(flexNights.value) }, stops: stops.value, ...people }
-        : { from: cleanCodes(from.value), to: cleanCodes(to.value), outbound: outbound.value, return: ret.value || null, stops: stops.value, ...people };
+        ? { from: cleanCodes(from.value), to: cleanCodes(toCodes(to.value)), flex: { start: flexStart.value, end: flexEnd.value, nights: flexNow().nights, ...(flexNow().nights_max > flexNow().nights ? { nights_max: flexNow().nights_max } : {}) }, stops: stops.value, ...people }
+        : { from: cleanCodes(from.value), to: cleanCodes(toCodes(to.value)), outbound: outbound.value, return: ret.value || null, stops: stops.value, ...people };
+      if (flex) params.precision = precision;
+      if (checked) params.checked = Math.min(checked, people.adults + people.children);
+      if (p.link && !flex) params.link = true;
       if (bags.value) params.bags = people.adults + people.children;
       if (hours.out_from > 0) params.out_from = hours.out_from;
       if (hours.out_to < 24) params.out_to = hours.out_to;
@@ -314,26 +373,34 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     params.sources = Object.keys(SOURCES).filter((id) => chosen[groupOf(kind)].has(id) && SOURCES[id].kinds.includes(kind));
     if (params.flex) params.sources = ['google_flights', ...params.sources.filter((id) => id === 'skyscanner')];
     if (alertLow.value) params.alert_low = true;
-    const limit = Number(String(threshold.value).replace(',', '.'));
+    const shown = Number(String(threshold.value).replace(',', '.'));
+    // Gespeichert wird immer der Gesamtpreis. Unverändert gelassen → krumme Beträge bleiben genau erhalten
+    const n = people.adults + people.children;
+    const same = existing && kind === 'flight' && existing.kind === 'flight' && n === (Number(p.adults) || 1) + (Number(p.children) || 0) && shown === Math.round(Number(existing.threshold) / n);
+    const limit = kind === 'flight' ? (same ? Number(existing.threshold) : shown * n) : shown;
     if (!(limit > 0)) return fail('Bitte einen Höchstpreis eingeben.');
     const row = {
       kind, params, threshold: Math.round(limit * 100) / 100, currency: 'EUR',
-      title: title.value.trim() || autoTitle(), check_every_hours: Number(interval.value),
+      title: ([firstTitle, oldTitle].includes(title.value.trim()) ? '' : title.value.trim()) || autoTitle(), check_every_hours: everyH(),
       active: true, next_check_at: new Date().toISOString(), last_error: null, last_notified_price: null,
     };
     // Nur Einstellungen geändert (Quellen, Tiefstpreis-Alarm)? Dann bleibt der Preisverlauf erhalten.
-    const searchPart = ({ sources, alert_low: alertFlag, ...rest }) => JSON.stringify(rest);
+    // Reihenfolge der Felder und leere Werte dürfen keine Rolle spielen (die Datenbank sortiert um)
+    const flat = (o) => Object.keys(o).sort().filter((k) => ![null, undefined, '', 0, '0'].includes(o[k])).map((k) => `${k}=${typeof o[k] === 'object' ? flat(o[k]) : o[k]}`).join('&');
+    const searchPart = ({ sources, alert_low: alertFlag, since, precision: pr, link: lk, ...rest }) => flat(rest);
     const searchChanged = existing && (existing.kind !== kind || searchPart(existing.params || {}) !== searchPart(params));
     let saved;
-    if (existing && !searchChanged) {
-      watches.patch(existing.id, row);
+    const fresh = { last_price: null, best_price: null, last_result: null, last_checked_at: null };
+    if (existing) {
+      if (searchChanged) params.since = new Date().toISOString(); // Verlauf zeigt ab jetzt nur die neue Suche
+      else if (existing.params?.since) params.since = existing.params.since;
+      watches.patch(existing.id, searchChanged ? { ...row, ...fresh } : row);
       saved = existing.id;
     } else {
-      if (existing) watches.remove(existing.id); // neue Suche → neuer Verlauf
-      saved = watches.insert({ ...row, last_price: null, best_price: null, last_result: null, last_checked_at: null }).id;
+      saved = watches.insert({ ...row, ...fresh }).id;
     }
     sheet.close();
-    toast(existing ? 'Gespeichert – wird bald neu gesucht.' : `Läuft! Die erste Suche startet in spätestens ${WORKER_EVERY_H} Stunden.`);
+    toast(existing ? (searchChanged ? `Geändert. Neue Preise kommen in spätestens ${WORKER_EVERY_H} Stunden.` : 'Gespeichert.') : `Läuft! Die erste Suche startet in spätestens ${WORKER_EVERY_H} Stunden.`);
     onSaved?.(saved);
   }
   function fail(message) { error.textContent = message; error.scrollIntoView({ block: 'nearest' }); }

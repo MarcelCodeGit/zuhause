@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { callSerpApi, ProviderError, BudgetError } from './serpapi.mjs';
 import { SOURCES, sourcesFor } from './sources/index.mjs';
+import { bagInfo } from './sources/bags.mjs';
 import {
   decide, isExpired, buildNotification, monthKey, startOfNextMonth, readConfig, isDigestTime, weekKey, buildDigest,
 } from './evaluate.mjs';
@@ -90,6 +91,8 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
     // Alle gewählten Quellen abfragen
     const results = [];
     ctx.flexBest = null;
+    ctx.flexTop = null;
+    ctx.google = null;
     for (const id of sourcesFor(watch)) {
       const source = SOURCES[id];
       try {
@@ -123,7 +126,15 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
     stats.checked++;
     // Preise „nur zum Vergleich“ (Skyscanner ohne Gepäckgebühren) lösen keinen Alarm aus
     const best = answered.filter((r) => r.price != null && !r.info).sort((a, b) => a.price - b.price)[0] || null;
-    const decision = decide(watch, best ? best.price : null, now());
+    // Koffer: Preis einmal bei Google nachfragen und auf den Gesamtpreis rechnen
+    let bag = null;
+    let total = best ? best.price : null;
+    if (best && watch.kind === 'flight' && watch.params?.checked > 0) {
+      try { bag = await bagInfo(watch, best.trip, ctx); } catch (e) { log(`   Kofferpreis nicht abrufbar: ${e.message}`); bag = { state: 'unknown' }; }
+      bag.count = Number(watch.params.checked);
+      if (bag.state === 'fee') total = Math.round((total + bag.fee * bag.count) * 100) / 100;
+    }
+    const decision = decide(watch, total, now());
     const patch = {
       ...decision.patch,
       last_result: {
@@ -136,20 +147,22 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
         destinations: answered.find((r) => Array.isArray(r.destinations))?.destinations || null, // "Überall hin"
         history: answered.find((r) => Array.isArray(r.history))?.history || null, // Googles Preisverlauf
         calendar: answered.find((r) => r.calendar)?.calendar || null, // flexible Daten: Preise je Abflugtag
-        best_dates: answered.find((r) => r.best)?.best || null,
+        best_dates: watch.params?.flex && best?.trip?.o && !best.best ? { o: best.trip.o, r: best.trip.r || null, p: best.price, route: `${best.trip.from}-${best.trip.to}` } : answered.find((r) => r.best)?.best || null,
+        trip: best?.trip || null, // Airline, Zeiten, Flughäfen für die Karte
+        bag,
         sources: results.map((r) => ({
           source: r.source, price: r.price ?? null, title: r.title || null, detail: r.detail || null,
           link: r.link || null, via: r.via || null, error: r.error || null, ...(r.info ? { info: true } : {}),
         })),
       },
     };
-    await insertPricePoint(db, watch, best ? best.price : null, cfg);
+    await insertPricePoint(db, watch, total, cfg);
     await update(db, watch.id, patch, cfg);
     log(`✅ ${label}: ${results.map((r) => `${r.label} ${r.error ? 'Fehler' : r.price ?? '–'}`).join(' · ')} (Schwelle ${watch.threshold})${decision.notify ? (decision.low ? ' → neuer Tiefstpreis!' : ' → Benachrichtigung!') : ''}`);
 
     if (decision.notify) {
       stats.notified++;
-      const payload = buildNotification(watch, best, {
+      const payload = buildNotification(watch, { ...best, price: total, bag }, {
         again: decision.again, low: decision.low, previousBest: decision.previousBest,
         sourceLabel: watch.kind === 'explore' ? '' : best.label, via: best.via,
       });
@@ -280,7 +293,9 @@ async function sendDigests({ cfg, db, send, now, log }) {
     const since = new Date(now().getTime() - 8 * 86400000).toISOString();
     const points = rows(await db.from('price_points').select('watch_id, price, checked_at')
       .eq('household_id', hh.id).gte('checked_at', since).order('checked_at', { ascending: true }));
-    const payload = buildDigest(watches, points, now());
+    // Nach geänderten Reisedaten zählen nur Preise der neuen Suche
+    const since2 = new Map(watches.map((w) => [w.id, w.params?.since || '']));
+    const payload = buildDigest(watches, points.filter((p) => Date.parse(p.checked_at) >= (Date.parse(since2.get(p.watch_id) || 0) || 0)), now());
     if (payload) {
       log(`📊 Wochenrückblick für einen Haushalt: ${payload.body}`);
       await notifyHousehold(db, send, hh.id, payload, log, cfg);

@@ -22,7 +22,24 @@ export const SOURCES = {
 };
 // Neue Wächter: nur noch Flüge (Unterkünfte schwanken zu stark – dafür gibt es Links zu Booking & Airbnb)
 export const NEW_KINDS = ['flight', 'explore'];
-export const NIGHTS = [[0, 'nur Hinflug'], ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 21].map((n) => [n, `${n} Nächte`])];
+export const NIGHTS = [[0, 'nur Hinflug'], ...Array.from({ length: 21 }, (_, i) => i + 1).map((n) => [n, n === 1 ? '1 Nacht' : `${n} Nächte`])];
+export const MAX_SPAN = 5; // höchstens so viele Nächte Unterschied (wie worker/src/sources/calendar.mjs)
+export const nightsText = (f) => (!f?.nights ? 'nur Hinflug' : f.nights_max > f.nights ? `${f.nights}–${f.nights_max} Nächte` : f.nights === 1 ? '1 Nacht' : `${f.nights} Nächte`);
+// Flughäfen × Reiselängen: So viele Kalender gibt es, pro Prüfung werden 1 (ab 5: 2) geholt
+export function flexPlan(p) {
+  const count = (v) => new Set(String(v || '').toUpperCase().match(/[A-Z]{3}/g) || []).size || 1;
+  const lengths = p.flex?.nights_max > p.flex?.nights ? p.flex.nights_max - p.flex.nights + 1 : 1;
+  const combos = count(p.from) * count(p.to) * lengths;
+  return { combos, perCheck: lengths > 1 && combos > 4 ? 2 : 1 };
+}
+// „Wie genau suchen?“ (wie worker/src/sources/calendar.mjs): Stunden, Kalender, Skyscanner-Termine, Puffer für Kofferabfragen
+export const PRECISION = { save: { label: 'Sparsam', h: 72, cal: 1, sky: 1, bag: 4 }, normal: { label: 'Normal', h: 72, cal: 2, sky: 2, bag: 5 }, deep: { label: 'Gründlich', h: 48, cal: 2, sky: 3, bag: 8 } };
+export const PLAN_LIMIT = 235; // von 250, Rest: Reserve und Date-Ideen
+export const LINK_COST = 15;
+export const DEST_COST = 55;
+export const travellers = (w) => (Number(w.params?.adults) || 1) + (Number(w.params?.children) || 0);
+// „206 € pro Person“ – Vergleichsportale zeigen oft den Preis für eine Person, die App den für alle
+export const perPerson = (w, price) => (price != null && travellers(w) > 1 ? `${fmtPrice(Math.round(Number(price) / travellers(w)), w.currency)} pro Person` : null);
 export const BAGS = [[0, 'Kleines Handgepäck'], [1, 'Trolley für jeden']];
 export const DEFAULT_SOURCES = {
   flight: ['google_flights', 'skyscanner'],
@@ -35,6 +52,8 @@ export const INTERVALS = [[6, 'alle 6 Stunden'], [12, 'alle 12 Stunden'], [24, '
 export const FREE_SEARCHES = 250;
 export const WORKER_EVERY_H = 3;
 export const STOPS = [[0, 'Egal'], [1, 'Nur direkt'], [2, 'Max. 1 Stopp']];
+export const STOPS_ORDER = [[1, 'Nur direkt'], [2, 'Max. 1'], [0, 'Egal']];
+export const checkedChoices = (n) => [[0, 'Keiner'], [1, 'Einer'], ...(n > 1 ? [[n, n === 2 ? 'Für beide' : 'Für alle']] : [])];
 export const RATINGS = [[0, 'Egal'], [7, '3,5+'], [8, '4,0+'], [9, '4,5+']];
 export const DURATIONS = [['weekend', 'Wochenende'], ['week', '1 Woche'], ['two_weeks', '2 Wochen']];
 export const INTERESTS = [['popular', 'Beliebt'], ['beach', 'Strand'], ['outdoors', 'Natur'], ['museums', 'Kultur'], ['history', 'Geschichte'], ['ski', 'Ski']];
@@ -55,8 +74,21 @@ export function sourcesOf(w) {
 }
 export const checksPerMonth = (hours) => Math.ceil(720 / Math.max(WORKER_EVERY_H, hours || 24));
 // Flexible Daten: Kalender + genaue Prüfung des besten Termins = 2 Suchen
-export const searchesPerCheck = (w) => (w.kind === 'flight' && w.params?.flex ? 1 + sourcesOf(w).length : sourcesOf(w).length);
-export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * searchesPerCheck(w);
+export const searchesPerCheck = (w) => {
+  const pr = w.kind === 'flight' && w.params?.flex ? PRECISION[w.params.precision] : null;
+  return pr ? Math.min(pr.cal, flexPlan(w.params).combos) + 1 + (sourcesOf(w).includes('skyscanner') ? pr.sky : 0) : oldPerCheck(w);
+};
+const oldPerCheck = (w) => (w.kind === 'flight' && w.params?.flex ? flexPlan(w.params).perCheck + sourcesOf(w).length : sourcesOf(w).length);
+export const searchesPerMonth = (w) => checksPerMonth(w.check_every_hours) * searchesPerCheck(w)
+  + (w.kind === 'flight' && w.params?.flex && w.params.checked > 0 ? PRECISION[w.params.precision]?.bag || 5 : 0);
+// Was passt noch rein? free = freie Suchen
+export function roomText(free) {
+  if (free < 0) return 'Zu viel geplant. Pausiert ein Reiseziel oder stellt es auf „Sparsam“.';
+  if (free < LINK_COST) return 'Voll verplant, mehr passt diesen Monat nicht.';
+  const a = Math.floor(free / DEST_COST); const b = Math.floor((free - a * DEST_COST) / LINK_COST);
+  const t = [a ? (a === 1 ? 'ein Reiseziel' : `${a} Reiseziele`) : null, b ? (b === 1 ? 'einen Flug per Link' : `${b} Flüge per Link`) : null].filter(Boolean).join(' und ');
+  return `Noch Platz für ${t}.`;
+}
 
 // "Überall hin": wählbare Monate (Google schaut höchstens etwa 6 Monate voraus)
 export function monthChoices(now = new Date()) {
@@ -101,10 +133,11 @@ export function subtitle(w) {
   const people = [p.adults ? `${p.adults} Erw.` : null, p.children ? `${p.children} Kind${p.children > 1 ? 'er' : ''}` : null].filter(Boolean).join(', ');
   if (w.kind === 'flight') {
     const dates = p.flex
-      ? `flexibel ${fmtDate(p.flex.start, { year: false })} – ${fmtDate(p.flex.end)}, ${p.flex.nights ? `${p.flex.nights} Nächte` : 'nur Hinflug'}`
+      ? `flexibel ${fmtDate(p.flex.start, { year: false })} – ${fmtDate(p.flex.end)}, ${nightsText(p.flex)}`
       : p.return ? `${fmtDate(p.outbound, { year: false })} – ${fmtDate(p.return)}` : `${fmtDate(p.outbound)} (nur Hinflug)`;
     const stops = { 1: 'nur direkt', 2: 'max. 1 Stopp' }[p.stops] || null;
-    const bags = p.bags > 0 ? 'Trolley für jeden' : null;
+    const n = (Number(p.adults) || 1) + (Number(p.children) || 0);
+    const bags = [p.bags > 0 ? 'Trolley für jeden' : null, p.checked > 0 ? (p.checked >= n ? (n === 1 ? 'mit Koffer' : 'Koffer für alle') : p.checked === 1 ? 'ein Koffer' : `${p.checked} Koffer`) : null].filter(Boolean).join(' · ') || null;
     return [`${placeLabel(p.from)} → ${placeLabel(p.to)}`, dates, people, stops, bags, ...flightFilterTexts(p)].filter(Boolean).join(' · ');
   }
   if (w.kind === 'explore') {
@@ -217,6 +250,44 @@ export function flightsUrl(from, to, o, r) {
   return `https://www.google.com/travel/flights?hl=de&gl=de&curr=EUR&q=${encodeURIComponent(q)}`;
 }
 
+// Dieselbe Reise bei Skyscanner öffnen
+export function skyscannerUrl({ from, to, o, r }, p = {}) {
+  const d = (iso) => iso.slice(2).replace(/-/g, '');
+  const q = new URLSearchParams({ adultsv2: String(p.adults || 1), cabinclass: 'economy', childrenv2: Array.from({ length: p.children || 0 }, () => 8).join('|'), rtn: r ? '1' : '0', preferdirects: String(String(p.stops) === '1') });
+  return `https://www.skyscanner.de/transport/fluge/${from.toLowerCase()}/${to.toLowerCase()}/${d(o)}/${r ? `${d(r)}/` : ''}?${q}`;
+}
+// Günstigster gefundener Termin samt Flughäfen
+export function foundTrip(w) {
+  const r = w.last_result || {}; const p = w.params || {};
+  const t = r.trip || {}; const d = tripDates(w);
+  const route = String(r.best_dates?.route || '').split('-');
+  const one = (v) => String(v || '').split(',')[0];
+  const from = t.from || route[0] || one(p.from); const to = t.to || route[1] || one(p.to);
+  return d?.start && from && to ? { ...t, from, to, o: t.o || d.start, r: t.o ? t.r : d.end } : null;
+}
+export const longDay = (iso) => new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }).format(new Date(`${iso}T12:00:00`)).replace('.,', ',');
+export const tripText = (o, r) => { if (!r) return `${longDay(o)}, nur Hinflug`; const n = nightsBetween(o, r); return `${longDay(o)} bis ${longDay(r)}, ${n} ${n === 1 ? 'Nacht' : 'Nächte'}`; };
+export const orPlaces = (codes) => { const l = String(codes || '').split(',').filter(Boolean).map((c) => AIRPORT_NAME[c] || c); return l.length > 1 ? `${l.slice(0, -1).join(', ')} oder ${l.at(-1)}` : l[0] || ''; };
+// „München nach Madeira“ oder bei mehreren Abflughäfen „Madeira im Mai“
+export function flightTitle(p) {
+  const f = String(p.from || '').split(',').filter(Boolean); const t = orPlaces(p.to) || 'Ziel';
+  if (f.length === 1) return `${orPlaces(f[0])} nach ${t}`.slice(0, 80);
+  const mon = (iso) => new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(new Date(`${iso}T12:00:00`));
+  const a = p.flex ? p.flex.start : p.outbound; const b = p.flex ? p.flex.end : a;
+  return `${t}${!a || !b ? '' : mon(a) === mon(b) ? ` im ${mon(a)}` : ` ${mon(a)} bis ${mon(b)}`}`.slice(0, 80);
+}
+// Automatische Namen aus Versionen vor 2.6 („MUC/STR → Madeira“) werden nur schöner angezeigt
+export const oldFlightTitle = (p) => `${placeLabel(p.from)} → ${placeLabel(p.to)}`;
+export const niceTitle = (w) => (w.kind === 'flight' && w.params?.to && w.title === oldFlightTitle(w.params) ? flightTitle(w.params) : w.title);
+// Koffertext: { chip, price } – price = Betrag, der im Gesamtpreis steckt
+export function bagText(w) {
+  const b = w.last_result?.bag;
+  if (!(w.params?.checked > 0) || !b) return { chip: null, extra: 0 };
+  if (b.state === 'free') return { chip: 'Koffer inklusive', extra: 0 };
+  if (b.state === 'fee') return { chip: null, extra: b.fee * (b.count || 1), note: `+ ca. ${fmtPrice(b.fee, w.currency)} je Koffer` };
+  return { chip: b.state === 'none' ? 'ohne Koffer' : 'Koffer unbekannt', extra: 0 };
+}
+
 // Unterkünfte für genau diese Reisetage (kostet keine Suche)
 export function stayLinks(w) {
   const dates = tripDates(w);
@@ -240,7 +311,8 @@ export function calendarDays(w) {
   if (!cal || typeof cal !== 'object') return [];
   const today = todayISO(0);
   const byDay = new Map();
-  for (const [route, v] of Object.entries(cal)) {
+  for (const [key, v] of Object.entries(cal)) {
+    const route = key.split(':')[0]; // „MUC-FNC:8“ = 8 Nächte
     for (const e of v?.prices || []) {
       if (!e?.o || e.o <= today || typeof e.p !== 'number') continue;
       const prev = byDay.get(e.o);

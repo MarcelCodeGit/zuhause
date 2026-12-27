@@ -112,8 +112,15 @@ export function parseGoogleFlights(json, watch = {}) {
   const first = legs[0]?.departure_airport;
   const last = legs[legs.length - 1]?.arrival_airport;
   const roundTrip = String(json.search_parameters?.type) === '1' || Boolean(json.search_parameters?.return_date);
+  const names = (o) => [...new Set((o.flights || []).map((l) => l.airline).filter(Boolean))].join(' / ');
   return {
     price: round2(best.price),
+    // Für die Karte in der App und die Kofferabfrage (bags.mjs)
+    trip: first && last ? {
+      from: first.id, to: last.id, o: p.outbound || null, r: p.return || null, airline: airlines, stops: Math.max(0, legs.length - 1),
+      out: [clock(first.time), clock(last.time)], back: null,
+    } : null,
+    offers: options.slice(0, 20).map((o) => ({ airline: names(o), token: o.departure_token || null, booking: o.booking_token || null })),
     link,
     title: [airlines || 'Flug', stopsLabel(Math.max(0, legs.length - 1))].join(' · '),
     detail: [
@@ -180,8 +187,12 @@ function totalPrice(x, nights) {
 }
 
 export async function googleFlights(watch, ctx) {
-  const { json, empty } = await ctx.call(buildGoogleParams(watch));
-  return empty ? { price: null, link: null, empty: true } : parseGoogleFlights(json, watch);
+  const params = buildGoogleParams(watch);
+  const { json, empty } = await ctx.call(params);
+  if (empty) return { price: null, link: null, empty: true };
+  const r = parseGoogleFlights(json, watch);
+  ctx.google = { params, offers: r.offers || [] };
+  return r;
 }
 
 export async function googleStays(watch, ctx) {

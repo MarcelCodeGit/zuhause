@@ -453,7 +453,7 @@ export function createGuide(root, { ctx, watches }) {
         h('span', { class: 'stop-n', style: { background: color }, text: day != null ? String(i + 1) : '•' }),
         h('button', { class: 'grow plain-btn', type: 'button', onclick: () => stopMenu(s) },
           h('div', { class: 'title', text: s.name }),
-          h('div', { class: 'sub', text: `${CAT_BY_ID[s.category]?.emoji || '📍'} ${CAT_BY_ID[s.category]?.label || ''}${s.note ? ` · ${s.note}` : ''}` })),
+          h('div', { class: 'sub', text: [s.category === 'geteilt' ? '🔖 Geteilt' : `${CAT_BY_ID[s.category]?.emoji || '📍'} ${CAT_BY_ID[s.category]?.label || ''}`, String(s.note || '').replace(/https:\/\/\S+/, '').trim()].filter(Boolean).join(' · ') })),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${s.name} nach oben`, disabled: i === 0, onclick: () => move(list, i, -1) }, icon('up')),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${s.name} nach unten`, disabled: i === list.length - 1, onclick: () => move(list, i, 1) }, icon('down')))),
       links.length ? h('div', { class: 'route-links' }, links.map((l, i) => h('a', { class: 'btn small', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, icon('route'), links.length > 1 ? `Route Teil ${i + 1}` : 'Route in Google Maps'))) : null);
@@ -480,6 +480,7 @@ export function createGuide(root, { ctx, watches }) {
       body: [
         h('div', { class: 'field' }, h('span', { text: 'Tag' }), seg),
         h('label', { class: 'field' }, h('span', { text: 'Notiz' }), noteIn),
+        /https:\/\/\S+/.test(s.note || '') ? h('a', { class: 'btn secondary', href: s.note.match(/https:\/\/\S+/)[0], target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Seite öffnen') : null,
         s.lat != null ? h('a', { class: 'btn secondary', href: `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`, target: '_blank', rel: 'noopener noreferrer' }, icon('pin'), 'In Google Maps') : null,
       ],
       footer: [
@@ -496,7 +497,7 @@ export function createGuide(root, { ctx, watches }) {
   }
 
   function autoPlan(n) {
-    const groups = splitIntoDays(mySpots(), n);
+    const groups = splitIntoDays(mySpots().filter((s) => s.category !== 'geteilt'), n);
     groups.forEach((g, gi) => g.forEach((s, i) => spots.patch(s.id, { day: gi + 1, position: i })));
     toast(`Auf ${groups.length} ${groups.length === 1 ? 'Tag' : 'Tage'} verteilt – nahe Orte am selben Tag.`);
     drawPlan();
@@ -530,7 +531,11 @@ export function createGuide(root, { ctx, watches }) {
   draw();
 
   return {
-    show(name) { if (name && name !== place?.label) chooseByName(name); else draw(); },
+    async show(name, plan = false) {
+      if (name && name !== place?.label) await chooseByName(name);
+      if (plan && (!name || name === place?.label)) view = 'plan';
+      draw();
+    },
     destroy() { unsub(); map?.remove(); },
   };
 }

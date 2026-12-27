@@ -3,7 +3,7 @@
 import { h, toast, todayISO } from '../../ui.js';
 import { loadFoods, setOwnFoods } from './foods.js';
 import { nutritionOf } from './common.js';
-import { recipeList, openImport, openRecipe } from './recipes.js';
+import { recipeList, openImport, openRecipe, openEditor } from './recipes.js';
 import { weekPlan } from './plan.js';
 import { pantryView } from './pantry.js';
 import { nutritionView } from './nutrition.js';
@@ -107,7 +107,7 @@ export default {
         let shared = null;
         try { shared = JSON.parse(sessionStorage.getItem('zuhause:share') || 'null'); sessionStorage.removeItem('zuhause:share'); } catch { /* egal */ }
         window.history.replaceState(null, '', '#/kueche');
-        if (shared?.url) { k.showTab('rezepte'); setTimeout(() => openImport(k, shared.url), 50); }
+        if (shared?.recipe?.title || shared?.recipe?.ingredients?.length) { const r = shared.recipe; k.showTab('rezepte'); setTimeout(() => openEditor(k, null, { prefill: { ...r, image_url: r.image, source_url: r.source || shared.url } }), 50); } else if (shared?.url) { k.showTab('rezepte'); setTimeout(() => openImport(k, shared.url), 50); }
       }
       const rid = params?.get?.('rezept');
       if (rid && k.recipes.get(rid)) { k.showTab('rezepte'); openRecipe(k, rid); }

@@ -61,6 +61,12 @@ export function parseSkyscanner(json, watch) {
     price: round2(best.price),
     link: httpsOrNull(option?.link) || link,
     title: [airlines || 'Flug', stopsLabel(leg.stops ?? 0)].join(' · '),
+    trip: leg.departure_airport && leg.arrival_airport ? {
+      from: leg.departure_airport.id, to: leg.arrival_airport.id, o: p.outbound || null, r: p.return || null, airline: airlines,
+      stops: Math.max(...(best.legs || []).map((l) => l.stops ?? 0)),
+      out: [clock(leg.departure_airport.time), clock(leg.arrival_airport.time)],
+      back: best.legs?.[1] ? [clock(best.legs[1].departure_airport?.time), clock(best.legs[1].arrival_airport?.time)] : null,
+    } : null,
     detail: [
       leg.departure_airport && leg.arrival_airport
         ? `${leg.departure_airport.id} ${clock(leg.departure_airport.time)} → ${leg.arrival_airport.id} ${clock(leg.arrival_airport.time)}`
@@ -86,6 +92,23 @@ export function pickRoute(watch, nowMs = Date.now()) {
 }
 
 export async function skyscanner(watch, ctx) {
+  const dates = watch.params?.flex && Array.isArray(ctx.flexTop) && ctx.flexTop.length > 1 ? ctx.flexTop : null;
+  if (!dates) return searchOne(watch, ctx);
+  // Flexibel: die besten Termine einzeln prüfen, der günstigste zählt
+  let best = null; let failed = null;
+  for (const d of dates) {
+    let r;
+    try { r = await searchOne(watch, { ...ctx, flexBest: d }); } catch (e) {
+      if (!(e instanceof ProviderError) || e.quota || e.fatal) { if (best) break; throw e; }
+      failed = e; continue;
+    }
+    if (!best || (r.price != null && (best.price == null || r.price < best.price))) best = r;
+  }
+  if (!best) throw failed;
+  return best;
+}
+
+async function searchOne(watch, ctx) {
   let w = watch;
   let route;
   if (watch.params?.flex) {

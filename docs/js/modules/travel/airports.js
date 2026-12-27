@@ -58,6 +58,21 @@ export function codesValid(value) {
   return codes.length > 0 && codes.length <= 7 && codes.every((c) => /^[A-Z]{3}$/.test(c));
 }
 
+// „Madeira“, „Funchal (Madeira)“ oder „FNC“ → „FNC“
+export function toCodes(value) {
+  const norm = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  return cleanCodes(String(value || '').split(/[,;/]+/).map((part) => {
+    const t = part.trim();
+    const inner = t.match(/\(([A-Z]{3})\)/);
+    if (inner) return inner[1];
+    if (/^[a-z]{3}$/i.test(t) && AIRPORT_NAME[t.toUpperCase()]) return t;
+    const k = norm(t);
+    if (k.length < 3) return t;
+    const hit = AIRPORTS.find(([, name]) => norm(name) === k) || AIRPORTS.find(([, name]) => norm(name).startsWith(k)) || AIRPORTS.find(([, name]) => norm(name).includes(k));
+    return hit ? hit[0] : t;
+  }).join(','));
+}
+
 // Bis zu zwei Flughäfen mit Namen („München / Stuttgart“), mehr als kurze Codes („MUC/STR/FMM/FDH“)
 export function placeLabel(codes) {
   const list = cleanCodes(codes).split(',').filter(Boolean);

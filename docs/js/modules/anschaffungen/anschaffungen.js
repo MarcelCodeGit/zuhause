@@ -1,7 +1,15 @@
 // „Anschaffungen“: Dinge für die Wohnung, die man nicht im Supermarkt kauft – Must-have und Wishlist.
 // Eigener Bereich ohne Tab; Umschalter „Alltag | Anschaffungen“ oben im Einkauf.
+import { homeArt, homeEmoji, svg } from '../../art.js';
 import { h, icon, toast, openSheet, confirmDialog, todayISO, fill } from '../../ui.js';
 
+// Bild nach Name (Sofa, Lampe …), sonst das Symbol des Raums
+function roomPic(title, r) {
+  const key = homeArt(title);
+  const el = h('span', { class: `wi-room${key ? ' art' : ''}`, title: r.label });
+  if (key) el.innerHTML = svg(key); else el.textContent = homeEmoji(title) || r.emoji;
+  return el;
+}
 export const ROOMS = {
   kueche: { label: 'Küche', emoji: '🍳' },
   wohnen: { label: 'Wohnzimmer', emoji: '🛋️' },
@@ -92,7 +100,7 @@ export default {
       const other = i.kind === 'must' ? 'wish' : 'must';
       return h('article', { class: 'wish-item' },
         h('button', { class: 'wi-main', type: 'button', onclick: () => edit(i) },
-          h('span', { class: 'wi-room', text: r.emoji, title: r.label }),
+          roomPic(i.title, r),
           h('span', { class: 'grow' },
             h('div', { class: 'wi-title', text: i.title }),
             h('div', { class: 'wi-sub', text: [r.label, i.wanted_by ? `Wunsch von ${memberName(i.wanted_by)}` : '', i.note].filter(Boolean).join(' · ') })),
@@ -107,7 +115,7 @@ export default {
       const r = ROOMS[i.room] || ROOMS.sonstiges;
       const price = i.bought_price ?? i.price;
       return h('button', { class: 'list-row wish-bought', type: 'button', onclick: () => edit(i) },
-        h('span', { class: 'wi-room', text: r.emoji }),
+        roomPic(i.title, r),
         h('span', { class: 'grow' }, h('div', { class: 'title', text: i.title }), h('div', { class: 'sub', text: [i.bought_at ? new Date(`${i.bought_at}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }) : '', r.label].filter(Boolean).join(' · ') })),
         price != null ? h('span', { class: 'wi-price', text: euro(price, price % 1 ? 2 : 0) }) : null);
     }
@@ -186,7 +194,7 @@ export default {
     await ctx.collectionReady('wishlist_items');
     draw();
     return {
-      show() { visible = true; draw(); },
+      show(params) { visible = true; const t = params?.get?.('tab'); if (t === 'must' || t === 'wish') { tab = t; window.history.replaceState(null, '', '#/anschaffungen'); } draw(); },
       hide() { visible = false; },
       destroy() { unsub(); },
     };

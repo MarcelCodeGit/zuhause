@@ -3,15 +3,14 @@ import { h, icon, toast, openSheet, store, isStandalone } from './ui.js';
 import { createBackend, SCHEMA_VERSION } from './backend.js';
 import { MODULES } from './modules/index.js';
 import { SyncedCollection } from './sync.js';
+import { stash, takeShared, openShare } from './share.js';
 
-// Android „Teilen → Zuhause“: Link → Rezept importieren, Text → mehrere Artikel auf die Einkaufsliste
+// Android „Teilen → Zuhause“: merken, nach dem Start öffnet share.js das Fenster
 (() => {
   const q = new URLSearchParams(location.search);
-  if (!q.has('share_url') && !q.has('share_text') && !q.has('share_title')) return;
-  const text = [q.get('share_title'), q.get('share_text'), q.get('share_url')].filter(Boolean).join('\n');
-  const url = (q.get('share_url') || text.match(/https?:\/\/\S+/)?.[0] || '').trim();
-  try { sessionStorage.setItem('zuhause:share', JSON.stringify({ url, text })); } catch { /* egal */ }
-  history.replaceState(null, '', `${location.pathname}#/${url ? 'kueche' : 'einkauf'}?share=1`);
+  if (!['shared', 'share_url', 'share_text', 'share_title'].some((k) => q.has(k))) return;
+  stash(q);
+  history.replaceState(null, '', `${location.pathname}#/heute`);
 })();
 import { initInstall, installApp, installState, onInstallChange } from './install.js';
 import { setAppBadge } from './push.js';
@@ -315,6 +314,7 @@ function renderShell() {
   root.replaceChildren(shellEl);
   renderBanners();
   onHash();
+  takeShared().then((s) => { if (s) openShare(ctx, s); });
   // Passt die Datenbank zur App-Version? (sonst schlagen neue Felder fehl)
   backend.schemaVersion?.().then((v) => {
     if (v < SCHEMA_VERSION) { schemaOutdated = true; renderBanners(); }

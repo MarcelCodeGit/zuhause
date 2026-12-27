@@ -106,3 +106,24 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 - `modules/heute/blind.js`, Karten auf „Heute“ und unter Dates. schema_version 24.
 - `blind_dates` (für beide, live), `blind_secrets` (Titel, Ort), `blind_hints`, `blind_notes` (immer privat). Geheimhaltung steckt in den RLS-Regeln, nie nur in der Oberfläche. Die drei geheimen Tabellen gehören **nicht** in `supabase_realtime`; `app.js` legt sie mit `live: false` an, `refreshBlind()` lädt nach.
 - Tests: `dev-tests/ui/ui_blind_test.py`, `dev-tests/sql/v24-rls.sql`.
+
+## v2.3: Teilen an Zuhause, eigene Bilder
+
+- `js/share.js`: `classify()` (rein, getestet in `dev-tests/js/share-test.mjs`), Fenster, Ziele. Eingang: `share_target` POST `./teilen` → `sw.js` `takeShare()` legt in den Cache `zuhause-share` → `?shared=1`. Alte GET-Parameter `share_*` gehen weiter. Heute-Zeile erkennt Links.
+- Edge Function `recipe-import` mit `mode: 'any'` → `parsePage()`; ohne neue Fassung wird nur geraten.
+- Seit 2.4 zweiter Satz in `js/art-food.js` (412 Lebensmittel, Regeln in `FOOD_RULES` je Emoji).
+- `js/art.js`: 192 selbst gezeichnete SVG-Bilder. `picture(cls, name, emoji)` nutzt sie nur, wenn das Standard-Emoji gesetzt ist; selbst gewählte Emojis gewinnen. Neue Bilder: Eintrag in `ART` + Regel in `FOOD`/`ANY`/`HOME`.
+- Reise-Einträge aus dem Teilen haben `category: 'geteilt'` und werden nicht automatisch auf Tage verteilt.
+
+## v2.5: Preiswächter
+
+- `params.flex.nights_max` (höchstens 5 mehr als `nights`). Kalender-Schlüssel dann `MUC-FNC:8`, `comboPlan()` nimmt die am längsten nicht geprüften, ab 5 Kombinationen 2 Kalender pro Prüfung. `flexPlan()` in der App rechnet dieselben Kosten.
+- Genauer Preis wird in den Kalender zurückgeschrieben (ohne Gepäck), Termine ohne Flug fliegen raus, sonst gewinnt ein veralteter Lockpreis immer wieder.
+- Alle Preise gelten für alle Reisenden; `perPerson()` zeigt zusätzlich pro Person.
+- Ändern behält den Wächter (`params.since` = ab wann der Verlauf zählt), kein Löschen und Neuanlegen mehr.
+
+## v2.6: Preiswächter neu
+- `params.precision` (save/normal/deep, nur flex), `params.checked` (Anzahl Koffer), `params.link` (Flug per Link). `PRECISION` steht doppelt: docs/js/modules/travel/common.js und worker/src/sources/calendar.mjs, immer beide ändern.
+- `threshold` bleibt der GESAMTpreis, bei Flügen gibt das Formular pro Person ein (× Reisende).
+- Kofferpreis: worker/src/sources/bags.mjs (Google-Buchungsoptionen, 60 Tage gemerkt). Nichts gefunden → „Koffer unbekannt“, nie schätzen.
+- `link.js`: `parseFlightLink` liest Skyscanner-Links, share.js öffnet sie direkt.

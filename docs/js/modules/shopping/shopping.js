@@ -1,6 +1,7 @@
 // Einkaufsliste: Kacheln mit Bild, sortiert nach dem Weg durch den Laden.
 // Antippen = gekauft · nochmal antippen (unten) = wieder auf die Liste · lange drücken = bearbeiten
 // Dazu: mehrere auf einmal (Rezept einfügen), Spracheingabe, Einkaufsmodus, „Oft gekauft“, Liste teilen.
+import { picture } from '../../art.js';
 import { h, icon, toast, openSheet, confirmDialog, store, debounce, todayISO } from '../../ui.js';
 import {
   CATEGORIES, CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, emojiChoices, orderedCategories, capitalize,
@@ -435,7 +436,7 @@ export default {
           const box = h('input', { type: 'checkbox', checked: e.selected, 'aria-label': `${e.name} hinzufügen` });
           const row = h('label', { class: `bulk-row${e.selected ? '' : ' off'}` },
             box,
-            h('span', { class: 'emoji', text: e.emoji }),
+            picture('emoji', e.name, e.emoji),
             h('span', { class: 'grow' }, h('span', { class: 'b-name', text: e.name }), e.spec ? h('span', { class: 'b-spec', text: e.spec }) : null),
             e.already ? h('span', { class: 'pill', text: 'schon drauf' }) : e.pantry ? h('span', { class: 'pill', text: 'im Vorrat' }) : e.staple ? h('span', { class: 'pill', text: 'habt ihr sicher' }) : null);
           box.addEventListener('change', () => { e.selected = box.checked; row.classList.toggle('off', !e.selected); updateBtn(); });
@@ -541,7 +542,7 @@ export default {
       const body = h('div', { class: 'bulk-list' }, rows.map((r) => {
         const box = h('input', { type: 'checkbox', checked: r.selected, 'aria-label': `${r.item.name} in den Vorrat` });
         const row = h('label', { class: `bulk-row${r.selected ? '' : ' off'}` }, box,
-          h('span', { class: 'emoji', text: r.item.emoji || CATEGORY_BY_ID[r.item.category]?.emoji || '🛍️' }),
+          picture('emoji', r.item.name, r.item.emoji || CATEGORY_BY_ID[r.item.category]?.emoji || '🛍️'),
           h('span', { class: 'grow' }, h('span', { class: 'b-name', text: r.item.name }), r.item.spec ? h('span', { class: 'b-spec', text: r.item.spec }) : null),
           r.had ? h('span', { class: 'pill', text: 'schon im Vorrat' }) : null);
         box.addEventListener('change', () => { r.selected = box.checked; row.classList.toggle('off', !r.selected); upd(); });
@@ -774,7 +775,7 @@ export default {
         title: kind === 'active' ? 'Antippen = gekauft · lange drücken = bearbeiten' : 'Antippen = wieder auf die Liste',
       },
       who ? h('span', { class: 't-who', 'aria-hidden': 'true', text: who.initial }) : fresh ? h('span', { class: 't-new', 'aria-hidden': 'true' }) : null,
-      h('span', { class: 't-emoji', text: item.emoji || CATEGORY_BY_ID[item.category]?.emoji || '🛍️' }),
+      picture('t-emoji', item.name, item.emoji || CATEGORY_BY_ID[item.category]?.emoji || '🛍️'),
       h('span', { class: 't-name', text: item.name }),
       item.spec ? h('span', { class: 't-spec', text: item.spec }) : count ? h('span', { class: 't-spec', text: count }) : null);
     }
@@ -802,7 +803,7 @@ export default {
             class: `tile suggest${s.isNew ? ' new-item' : ''}${there ? ' on-list' : ''}`, type: 'button',
             dataset: { id: String(idx), kind: 'suggest', cat: s.category || 'sonstiges' }, 'aria-label': `${s.name} hinzufügen`,
           },
-          h('span', { class: 't-emoji', text: s.emoji }),
+          picture('t-emoji', s.name, s.emoji),
           h('span', { class: 't-name', text: s.name }),
           parsed.spec ? h('span', { class: 't-spec', text: parsed.spec }) : there?.spec ? h('span', { class: 't-spec', text: there.spec }) : null,
           there ? h('span', { class: 't-mark' }, icon('check')) : null);

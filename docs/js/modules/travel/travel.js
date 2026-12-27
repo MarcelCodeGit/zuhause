@@ -6,9 +6,10 @@ import { getPushState, enablePush } from '../../push.js';
 import { showInstallHelp } from '../../install.js';
 import {
   KINDS, SOURCES, FREE_SEARCHES, WORKER_EVERY_H, viaText, sourcesOf, searchesPerMonth, subtitle, insightBox,
-  destinationList, isPast, safeLink,
+  destinationList, isPast, safeLink, perPerson, travellers, foundTrip, tripText, longDay, orPlaces, bagText, skyscannerUrl, niceTitle, nightsText, roomText, PLAN_LIMIT,
 } from './common.js';
 import { openWatchForm } from './form.js';
+import { openLinkPaste } from './link.js';
 import { openWatchDetail } from './detail.js';
 import { createGuide } from './guide.js';
 
@@ -32,13 +33,14 @@ export default {
     let pane = 'watch';
     let guide = null;
     const newBtn = h('button', { class: 'btn small', type: 'button', onclick: () => openForm(null) }, icon('plus'), 'Neu');
+    const linkBtn = h('button', { class: 'btn small secondary flink-btn', type: 'button', onclick: () => openLinkPaste({ watches, onSaved: (id) => { highlight = id; render(); } }) }, icon('link'), 'Flug per Link beobachten');
     const paneTabs = h('div', { class: 'subtabs', role: 'tablist', 'aria-label': 'Reisen' });
     const watchPane = h('div', {}, pushBox, summary, listEl, archiveEl);
     const guidePane = h('div', { hidden: true });
     root.append(
       h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Reisen' }), newBtn),
       paneTabs, watchPane, guidePane);
-    function setPane(p, place) {
+    function setPane(p, place, plan = false) {
       pane = p;
       paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['guide', 'Reiseziele']].map(([id, label]) => h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(id === pane), text: label, onclick: () => setPane(id),
@@ -48,7 +50,7 @@ export default {
       newBtn.hidden = pane !== 'watch';
       if (pane === 'guide') {
         if (!guide) guide = createGuide(guidePane, { ctx, watches });
-        guide.show(place);
+        guide.show(place, plan);
       }
     }
     setPane('watch');
@@ -103,21 +105,22 @@ export default {
     function renderSummary() {
       const active = watches.all().filter((w) => w.active);
       const planned = active.reduce((sum, w) => sum + searchesPerMonth(w), 0);
-      const deals = active.filter((w) => w.last_price != null && Number(w.last_price) <= Number(w.threshold)).length;
-      summary.replaceChildren(...[
-        h('span', {}, h('b', { text: String(active.length) }), ' Wächter aktiv'),
-        deals ? h('span', { class: 'pill deal', text: `${deals} unter der Schwelle` }) : null,
-        h('span', {}, 'ca. ', h('b', { text: String(planned) }), ' Suchen/Monat geplant'),
-        usage != null ? h('span', {}, h('b', { text: String(usage) }), ` von ${FREE_SEARCHES} gratis verbraucht`) : null,
-        planned > FREE_SEARCHES - 10 ? h('span', { class: 'pill error', text: 'Mehr als das Gratis-Kontingent – seltener suchen lassen' }) : null,
-      ].filter(Boolean));
+      const over = planned > PLAN_LIMIT;
+      const month = new Intl.DateTimeFormat('de-DE', { month: 'long' }).format(new Date());
+      const shades = ['var(--ink)', 'color-mix(in srgb, var(--ink) 62%, var(--surface))', 'color-mix(in srgb, var(--ink) 36%, var(--surface))'];
+      const bar = active.map((w) => ({ w, n: searchesPerMonth(w) })).sort((a, b) => b.n - a.n);
+      summary.replaceChildren(h('div', { class: 'card budget-card' },
+        h('div', { class: 'budget-top' }, h('strong', { text: `Suchen im ${month}` }), h('span', { text: `${planned} von ${PLAN_LIMIT} geplant` })),
+        h('div', { class: 'budget-bar', role: 'img', 'aria-label': `${planned} von ${PLAN_LIMIT} Suchen verplant` }, bar.map(({ w, n }, i) => h('i', { title: `${w.title}: ${n}`, style: { width: `${(n / Math.max(PLAN_LIMIT, planned)) * 100}%`, background: over ? 'var(--danger)' : shades[i % 3] } }))),
+        h('span', { class: `hint${over ? ' bad' : ''}`, text: [roomText(PLAN_LIMIT - planned), usage != null ? `${usage} von ${FREE_SEARCHES} schon verbraucht.` : null].filter(Boolean).join(' ') }), linkBtn));
     }
 
     // ---------- Preisverlauf ----------
     async function loadPoints(w, limit = 30) {
-      const key = `${w.id}|${w.last_checked_at || ''}|${limit}`;
+      const key = `${w.id}|${w.last_checked_at || ''}|${w.params?.since || ''}|${limit}`;
       if (!pointsCache.has(key)) {
-        const rows = (await ctx.backend.select('price_points', { eq: { watch_id: w.id }, order: 'checked_at', ascending: false, limit })).reverse();
+        const rows = (await ctx.backend.select('price_points', { eq: { watch_id: w.id }, order: 'checked_at', ascending: false, limit }))
+          .filter((r) => !w.params?.since || Date.parse(r.checked_at) >= Date.parse(w.params.since)).reverse(); // nach geänderten Daten: nur die neue Suche
         pointsCache.set(key, rows);
       }
       return pointsCache.get(key);
@@ -173,7 +176,45 @@ export default {
     });
 
     // ---------- Karten ----------
+    // Flug: Preis pro Person groß, Zeiten, Airline, Koffer. Verlauf, Vergleich und Quellen stehen unter „Details“
+    function flightCard(w) {
+      const p = w.params || {};
+      const n = travellers(w);
+      const price = w.last_price != null ? Number(w.last_price) : null;
+      const below = price != null && price <= Number(w.threshold);
+      const limit = fmtPrice(Math.round(Number(w.threshold) / n), w.currency);
+      const bag = bagText(w);
+      const trip = price != null ? foundTrip(w) : null;
+      const flex = Boolean(p.flex);
+      const range = flex ? `${p.flex.nights ? nightsText(p.flex).replace('–', ' bis ') : 'nur Hinflug'}, ab ${orPlaces(p.from)}` : tripText(p.outbound, p.return);
+      const badge = below ? h('span', { class: 'pill deal', text: `unter ${limit}` }) : flex ? h('span', { class: 'pill', text: 'Flexibel' }) : null;
+      let state = null;
+      if (!w.active) state = 'Pausiert';
+      else if (price == null) state = w.last_checked_at ? 'Gerade keine Angebote gefunden' : 'Der erste Preis kommt in spätestens 3 Stunden';
+      const legs = trip?.out?.[0] ? [trip.out, trip.back].filter((l) => l?.[0]) : [];
+      const chips = price == null ? [] : [flex && trip ? `${longDay(trip.o)}${trip.r ? ` bis ${longDay(trip.r)}` : ''}` : null, trip?.airline || String(w.last_result?.title || '').split(' · ')[0] || null,
+        trip?.stops === 0 || /direkt/.test(w.last_result?.title || '') ? 'direkt' : trip?.stops ? `${trip.stops} Stopp${trip.stops > 1 ? 's' : ''}` : null, bag.chip].filter(Boolean);
+      const sky = trip ? skyscannerUrl(trip, p) : null;
+      const total = bag.extra ? `gesamt ca. ${fmtPrice(price, w.currency)}` : `gesamt ${fmtPrice(price ?? 0, w.currency)}`;
+      const el = h('article', { class: `card watch flight-card${w.active ? '' : ' paused'}`, id: `watch-${w.id}` },
+        h('div', { class: 'fc-top' }, h('div', { class: 'watch-title', text: niceTitle(w) }), badge),
+        h('div', { class: 'watch-sub', text: range }),
+        price != null ? h('div', { class: 'fc-price' }, h('strong', { class: 'price', text: fmtPrice(Math.round((price - bag.extra) / n), w.currency) }),
+          h('span', { class: 'price-each' }, n > 1 ? 'pro Person' : 'gesamt', n > 1 || bag.note ? h('br') : null, [bag.note, n > 1 || bag.note ? total : null].filter(Boolean).join(', '))) : null,
+        legs.map((l) => h('div', { class: 'fc-leg' }, h('span', { text: l[0] }), h('i', {}), h('span', { text: l[1] }))),
+        chips.length ? h('div', { class: 'fc-chips' }, chips.map((c) => h('span', { text: c }))) : null,
+        state ? h('span', { class: 'pill', text: state }) : null,
+        w.last_error ? h('span', { class: 'pill error', text: w.last_error }) : null,
+        h('div', { class: 'watch-actions' },
+          !w.active ? h('button', { class: 'btn small', type: 'button', onclick: () => toggleActive(w) }, icon('play'), 'Fortsetzen')
+            : sky ? h('a', { class: 'btn small', href: sky, target: '_blank', rel: 'noopener noreferrer', text: 'Bei Skyscanner' }) : null,
+          h('button', { class: 'btn small secondary', type: 'button', text: 'Daten ändern', onclick: () => openForm(watches.get(w.id) || w) })),
+        h('div', { class: 'fc-foot' }, h('span', { text: [w.last_checked_at ? `geprüft ${relTime(w.last_checked_at)}` : null, below ? null : `Meldung unter ${limit}${n > 1 ? ' pro Person' : ''}`].filter(Boolean).join(' · ') }), h('button', { class: 'linkish', type: 'button', text: 'Details', onclick: () => showDetail(w) })));
+      return el;
+    }
+
     function card(w) {
+      if (w.kind === 'flight') return flightCard(w);
       const kind = KINDS[w.kind] || KINDS.flight;
       const price = w.last_price != null ? Number(w.last_price) : null;
       const below = price != null && price <= Number(w.threshold);
@@ -207,7 +248,7 @@ export default {
               h('span', { class: 'cmp-src' }, SOURCES[x.source]?.label || x.source,
                 x.via ? h('span', { class: 'cmp-via', text: viaText(x.via) }) : null),
               isBest ? h('span', { class: 'pill deal', text: 'günstigste' }) : null,
-              h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }, x.info && x.price != null ? h('small', { class: 'cmp-note', text: 'ohne Gepäck' }) : null),
+              h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }, x.price != null && (x.info || perPerson(w, x.price)) ? h('small', { class: 'cmp-note', text: [perPerson(w, x.price), x.info ? 'ohne Gepäck' : null].filter(Boolean).join(', ') }) : null),
               safeLink(x.link) ? icon('external') : null,
             ];
             return safeLink(x.link)
@@ -218,6 +259,7 @@ export default {
       const priceRow = h('div', { class: 'watch-price' },
           h('span', { class: `price${price == null ? ' none' : ''}`, text: price == null ? 'Noch kein Preis' : fmtPrice(price, w.currency) }),
           w.kind === 'explore' && r?.title && price != null ? h('span', { class: 'price-where', text: `nach ${r.title.split(',')[0]}` }) : null,
+          w.kind !== 'hotel' && w.kind !== 'rental' && w.kind !== 'villa' && perPerson(w, price) ? h('span', { class: 'price-each', text: perPerson(w, price) }) : null,
           status);
       const el = h('article', { class: `card watch${w.active ? '' : ' paused'}`, id: `watch-${w.id}` },
         h('div', { class: 'watch-top' },
@@ -239,6 +281,7 @@ export default {
           !w.active
             ? h('button', { class: 'btn small', type: 'button', onclick: () => toggleActive(w) }, icon('play'), 'Fortsetzen')
             : link && w.kind !== 'explore' ? h('a', { class: 'btn small', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Angebot ansehen', icon('external')) : null,
+          h('button', { class: 'btn small secondary', type: 'button', onclick: () => openForm(watches.get(w.id) || w) }, icon('calendar'), 'Daten ändern'),
           h('button', { class: 'btn small secondary', type: 'button', onclick: () => showDetail(w) }, icon('chart'), w.kind === 'explore' ? 'Alle Ziele' : 'Details')),
       );
       fillSpark(w, sparkSlot, below || !w.active ? null : priceRow);
@@ -306,7 +349,7 @@ export default {
       show(params) {
         visible = true;
         highlight = params?.get?.('watch') || null;
-        if (params?.get?.('entdecken') != null) setPane('guide', params.get('entdecken') || undefined);
+        if (params?.get?.('entdecken') != null) { setPane('guide', params.get('entdecken') || undefined, params.get('plan') === '1'); window.history.replaceState(null, '', '#/reisen'); }
         else if (highlight) setPane('watch');
         render();
         renderPush();

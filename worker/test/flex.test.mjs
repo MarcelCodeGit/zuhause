@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildGoogleParams, parseGoogleFlights, parseHistory } from '../src/sources/google.mjs';
-import { buildCalendarParams, parseCalendar, mergeCalendars, cheapest, flexRange, googleCalendar, flightsUrl } from '../src/sources/calendar.mjs';
+import { buildCalendarParams, parseCalendar, mergeCalendars, cheapest, flexRange, googleCalendar, flightsUrl, nightsList, addDays } from '../src/sources/calendar.mjs';
 import { sourcesFor } from '../src/sources/index.mjs';
 import { isExpired, buildNotification } from '../src/evaluate.mjs';
 import { main } from '../src/run.mjs';
@@ -192,4 +192,44 @@ test('Flexibel + Skyscanner: prüft den Kalender-Termin dort nach; mit Trolley n
       assert.equal(w.last_price, Math.min(189, s.price));
     }
   }
+});
+
+test('Reiselänge von–bis: jede Länge kommt dran, höchstens 2 Kalender pro Prüfung, günstigster Termin gewinnt', async () => {
+  const seen = [];
+  const cal = (n) => ({ prices: [{ outbound_date: '2027-05-10', return_date: addDays('2027-05-10', n), price: 300 - n }] });
+  const mk = (calls) => ({ now: () => clockMs, async call(p) { calls.push(p); return { json: p.engine === 'google_flights_calendar' ? cal(p.round_trip_days) : fixture('flights-history.json'), empty: false }; } });
+  let clockMs = Date.parse('2027-01-04T06:00:00Z');
+  assert.deepEqual(nightsList({ flex: { nights: 7, nights_max: 10 } }), [7, 8, 9, 10]);
+  assert.deepEqual(nightsList({ flex: { nights: 7 } }), [7]);
+  assert.equal(nightsList({ flex: { nights: 7, nights_max: 30 } }).length, 6, 'gedeckelt');
+  let watch = flex({ nights: 7, nights_max: 10 }, { from: 'MUC,FMM', to: 'FNC' });
+  for (let i = 0; i < 4; i++) {
+    const calls = [];
+    const r = await googleCalendar(watch, mk(calls));
+    const c = calls.filter((x) => x.engine === 'google_flights_calendar');
+    assert.equal(c.length, 2); assert.equal(calls.length, 3);
+    c.forEach((x) => seen.push(`${x.departure_id}:${x.round_trip_days}`));
+    assert.match(r.best.route, /^(MUC|FMM)-FNC$/);
+    watch = { ...watch, last_result: { calendar: r.calendar } };
+    clockMs += 86400e3;
+  }
+  assert.equal(new Set(seen).size, 8, 'nach 4 Prüfungen alle 8 Kombinationen einmal');
+  assert.equal(Object.keys(watch.last_result.calendar).length, 8);
+});
+
+test('Alter Lockpreis: der genaue Preis ersetzt den Kalenderpreis, beim nächsten Mal ist ein anderer Termin dran', async () => {
+  const ctx = { now: () => Date.parse('2027-01-04T06:00:00Z'), async call(p) {
+    return { json: p.engine === 'google_flights_calendar' ? { prices: [{ outbound_date: '2027-05-10', return_date: '2027-05-17', price: 100 }, { outbound_date: '2027-05-12', return_date: '2027-05-19', price: 120 }] } : fixture('flights-history.json'), empty: false };
+  } };
+  const r = await googleCalendar(flex({}, { from: 'MUC' }), ctx);
+  assert.equal(r.price, 189);
+  assert.equal(cheapest(r.calendar).o, '2027-05-12');
+  const none = await googleCalendar(flex({}, { from: 'MUC' }), { ...ctx, async call(p) { return p.engine === 'google_flights_calendar' ? ctx.call(p) : { json: {}, empty: true }; } });
+  assert.equal(none.price, null);
+  assert.equal(cheapest(none.calendar).o, '2027-05-12', 'Termin ohne Flug fliegt raus');
+});
+
+test('Kalender filtert Abflugzeiten gleich mit', () => {
+  const q = buildCalendarParams(flex({}, { out_from: 7, back_to: 20 }), 'MUC', 'PMI', '2027-01-04', 9);
+  assert.equal(q.outbound_times, '7,23'); assert.equal(q.return_times, '0,19'); assert.equal(q.round_trip_days, 9);
 });

@@ -1,6 +1,7 @@
 // Supabase Edge Function „recipe-import“: holt ein Rezept von einer Webseite.
 // Fast alle Rezeptseiten (Chefkoch, Lecker, Kitchen Stories, Blogs …) beschreiben ihr Rezept
 // zusätzlich maschinenlesbar (schema.org/Recipe als JSON-LD). Das lesen wir aus.
+// Seit 2.3 auch für „Teilen an Zuhause“ (mode: any): Titel, Preis, Datum und Ort von Produkt-, Event- und Hotelseiten.
 // Einrichten: Supabase → Edge Functions → Deploy a new function → Via Editor → Name „recipe-import“,
 // diesen Code einfügen, Deploy. Unter Settings „Verify JWT with legacy secret“ AUSschalten –
 // die Funktion prüft selbst, ob jemand aus eurer App angemeldet ist (funktioniert mit alten und neuen Supabase-Schlüsseln).
@@ -110,6 +111,62 @@ export function parseRecipeHtml(html, sourceUrl) {
   return null;
 }
 
+// ---------- Geteilte Links aller Art (mode: "any") ----------
+const TYPES = {
+  event: /Event$|^Festival$/, stay: /^(Hotel|LodgingBusiness|VacationRental|Hostel|Resort|BedAndBreakfast|Apartment|Campground)$/,
+  product: /^(Product|ProductGroup|IndividualProduct)$/, place: /^(Restaurant|CafeOrCoffeeShop|BarOrPub|FoodEstablishment|TouristAttraction|Museum|Park|LocalBusiness|HealthSpa|SportsActivityLocation|Place)$/,
+};
+const typesOf = (n) => [].concat(n?.['@type'] || []).map(String);
+function allNodes(node, out = [], depth = 0) {
+  if (!node || depth > 5 || out.length > 200) return out;
+  if (Array.isArray(node)) { node.forEach((x) => allNodes(x, out, depth + 1)); return out; }
+  if (typeof node !== 'object') return out;
+  out.push(node);
+  for (const k of ['@graph', 'mainEntity', 'itemListElement', 'item', 'hasVariant']) allNodes(node[k], out, depth + 1);
+  return out;
+}
+function priceOf(offers) {
+  for (const o of [].concat(offers || [])) {
+    const v = Number(String(o?.price ?? o?.lowPrice ?? [].concat(o?.priceSpecification || [])[0]?.price ?? '').replace(',', '.'));
+    const cur = o?.priceCurrency || [].concat(o?.priceSpecification || [])[0]?.priceCurrency;
+    if (v > 0 && v < 1e6 && (!cur || cur === 'EUR')) return Math.round(v * 100) / 100;
+  }
+  return null;
+}
+export function parsePage(html, sourceUrl) {
+  const text = String(html);
+  const recipe = parseRecipeHtml(text, sourceUrl);
+  if (recipe) return { kind: 'recipe', title: recipe.title, image: recipe.image, recipe };
+  const meta = {};
+  for (const m of text.matchAll(/<meta\b[^>]*>/gi)) {
+    const key = m[0].match(/(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+    const val = m[0].match(/content\s*=\s*"([^"]*)"/i)?.[1] ?? m[0].match(/content\s*=\s*'([^']*)'/i)?.[1];
+    if (key && val && !(key in meta)) meta[key] = clean(val);
+  }
+  const nodes = [];
+  for (const m of text.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { allNodes(JSON.parse(m[1].trim().replace(/[\u0000-\u001f]+/g, ' ')), nodes); } catch { /* kaputtes JSON */ }
+  }
+  let kind = 'page'; let node = null;
+  for (const [k, re] of Object.entries(TYPES)) { node = nodes.find((n) => typesOf(n).some((t) => re.test(t)) && n.name); if (node) { kind = k; break; } }
+  if (kind === 'page' && /product/.test(meta['og:type'] || '')) kind = 'product';
+  if (kind === 'page' && /event/.test(meta['og:type'] || '')) kind = 'event';
+  const title = clean(node?.name || meta['og:title'] || meta['twitter:title'] || text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 160);
+  if (!title) return null;
+  const start = kind === 'event' ? String(node?.startDate || meta['event:start_time'] || '').match(/^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d))?/) : null;
+  const loc = [].concat(node?.location || node || [])[0];
+  const adr = loc?.address;
+  const place = kind === 'page' || kind === 'product' ? '' : [kind === 'event' ? loc?.name : '', typeof adr === 'string' ? adr : adr?.addressLocality].filter((x) => typeof x === 'string').map(clean).filter(Boolean).join(', ').slice(0, 80);
+  const metaPrice = Number(String(meta['product:price:amount'] || meta['og:price:amount'] || meta.price || '').replace(',', '.'));
+  return {
+    kind, title, source: sourceUrl,
+    description: clean(node?.description || meta['og:description'] || meta.description || '').slice(0, 300),
+    image: imageOf(node?.image) || imageOf(meta['og:image']),
+    price: kind === 'product' ? priceOf(node?.offers) ?? (metaPrice > 0 ? metaPrice : null) : null,
+    day: start?.[1] || null, time: start?.[2] && start[2] !== '00:00' ? start[2] : null, place,
+  };
+}
+
 function safeUrl(input) {
   let u;
   try { u = new URL(String(input || '').trim()); } catch { return null; }
@@ -182,6 +239,10 @@ export async function handler(req, { checkAuth = isSignedIn } = {}) {
     }
     if (!res.ok) return reply({ error: `Die Seite antwortet nicht (Fehler ${res.status}).` }, 502);
     const html = await readLimited(res);
+    if (body?.mode === 'any') {
+      const page = parsePage(html, current.href);
+      return page ? reply(page) : reply({ error: 'Auf der Seite wurde nichts Lesbares gefunden.' }, 422);
+    }
     const recipe = parseRecipeHtml(html, current.href);
     if (!recipe) return reply({ error: 'Auf der Seite wurde kein Rezept gefunden. Du kannst es auch selbst eintippen.' }, 422);
     return reply(recipe);

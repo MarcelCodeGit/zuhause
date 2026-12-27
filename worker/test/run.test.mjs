@@ -83,7 +83,7 @@ test('Ein Durchlauf: suchen, speichern, benachrichtigen, aufräumen', async () =
 
   // Push nur an Haushalt A; abgelaufenes Abo wird gelöscht
   assert.deepEqual(send.sent.map((s) => s.endpoint).sort(), ['https://push.example/gone', 'https://push.example/ok']);
-  assert.equal(send.sent[0].payload.title.replace(/\u00a0/g, ' '), '✈️ FRA → PMI: 189 €');
+  assert.equal(send.sent[0].payload.title.replace(/\u00a0/g, ' '), '✈️ FRA → PMI: 95 € pro Person');
   assert.equal(send.sent[0].payload.url, './#/reisen?watch=wA1');
   assert.deepEqual(db.tables.push_subscriptions.map((s) => s.endpoint).sort(), ['https://push.example/ok', 'https://push.example/other']);
   assert.ok(logs.some((l) => /Fertig: 2 geprüft, 1 Treffer gemeldet \(1 Push\)/.test(l)), logs.join('\n'));
@@ -187,7 +187,7 @@ test('Mehrere Quellen: günstigste gewinnt, Nachricht nennt die Quelle, Skyscann
   assert.deepEqual(db.tables.provider_cache.map((c) => c.key).sort(), ['skyscanner:place:FRA', 'skyscanner:place:PMI']);
   assert.equal(send.sent.length, 2);
   const bodies = send.sent.map((s) => s.payload.body.replace(/\u00a0/g, ' '));
-  assert.ok(bodies.some((b) => b === 'Unter eurer Schwelle von 200 €. Bei Skyscanner: Condor · direkt'), bodies.join('\n'));
+  assert.ok(bodies.some((b) => b === 'Unter eurer Schwelle von 100 €. Bei Skyscanner: Condor · direkt'), bodies.join('\n'));
   assert.ok(bodies.some((b) => b === 'Unter eurer Schwelle von 1.450 €. Bei Airbnb: Sonnige Villa mit Pool'), bodies.join('\n'));
 
   // Nächster Lauf: Ortskennungen kommen aus dem Speicher → keine Autocomplete-Suche mehr

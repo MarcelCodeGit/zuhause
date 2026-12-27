@@ -1,4 +1,5 @@
 // Vorrat: was ist zu Hause? Mit Ablaufdatum, „aufgebraucht“ legt es auf Wunsch wieder auf die Liste.
+import { picture } from '../../art.js';
 import { ingredientRow } from './products.js';
 import { h, icon, toast, openSheet, todayISO } from '../../ui.js';
 import { CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, capitalize } from '../shopping/catalog.js';
@@ -17,7 +18,7 @@ export function pantryView(k) {
     if (q.length < 2) { sugg.replaceChildren(); return; }
     const hits = searchCatalog(parseEntry(q).name).slice(0, 6);
     sugg.replaceChildren(...hits.map((it) => h('button', { class: 'chip-btn small', type: 'button', onclick: () => addFromInput(it.name + (parseEntry(q).spec ? `, ${parseEntry(q).spec}` : '')) },
-      h('span', { text: it.emoji }), it.name)));
+      picture('', it.name, it.emoji), it.name)));
   });
 
   function addFromInput(text) {
@@ -74,7 +75,7 @@ export function pantryView(k) {
       ? h('span', { class: `pill${d < 0 ? ' error' : d <= 3 ? ' warn' : ''}`, text: d < 0 ? `seit ${-d} T. abgelaufen` : d === 0 ? 'heute' : d === 1 ? 'morgen' : d <= 14 ? `noch ${d} T.` : dateOf(p.best_before).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: '2-digit' }) })
       : null;
     return h('div', { class: 'list-row' },
-      h('span', { class: 'emoji', text: p.emoji || CATEGORY_BY_ID[p.category]?.emoji || '🛍️' }),
+      picture('emoji', p.name, p.emoji || CATEGORY_BY_ID[p.category]?.emoji || '🛍️'),
       h('button', { class: 'grow plain-btn', type: 'button', onclick: () => edit(p) },
         h('div', { class: 'title', text: p.name }),
         p.spec ? h('div', { class: 'sub', text: p.spec }) : null),

@@ -1,7 +1,7 @@
 // Detailansicht eines Preiswächters: großer Preisverlauf, Zahlen, alle Quellen, Aktionen
 import { h, icon, toast, openSheet, confirmDialog, fmtPrice, relTime } from '../../ui.js';
 import {
-  KINDS, SOURCES, viaText, subtitle, insightBox, destinationList, offerText, safeLink, sourcesOf, calendarDays, stayLinks, flightsUrl, dayRange, destinationOf,
+  KINDS, SOURCES, viaText, subtitle, insightBox, destinationList, offerText, safeLink, sourcesOf, calendarDays, stayLinks, perPerson, nightsText, bagText, niceTitle, flightsUrl, dayRange, destinationOf,
 } from './common.js';
 import { shareText } from '../shopping/trip.js';
 
@@ -98,7 +98,7 @@ export function calendarChart(w) {
   return h('div', { class: 'cal-wrap' },
     h('div', { class: 'section-title', text: 'Preise je Abflugtag' }),
     chart,
-    h('p', { class: 'hint', text: 'Kalenderpreise von Google als Richtwert (je nach Strecke ab einem eurer Flughäfen). Der beste Termin wird jede Prüfung genau nachgesucht – mit allen Flughäfen und eurem Gepäck. Balken antippen öffnet Google Flights.' }));
+    h('p', { class: 'hint', text: `${w.params?.flex?.nights_max > w.params?.flex?.nights ? `Je Abflugtag die günstigste Länge (${nightsText(w.params.flex)}). ` : ''}Kalenderpreise von Google als Richtwert für alle Reisenden (je nach Strecke ab einem eurer Flughäfen). Der beste Termin wird jede Prüfung genau nachgesucht – mit allen Flughäfen und eurem Gepäck. Balken antippen öffnet Google Flights.` }));
 }
 
 function stats(rows, w) {
@@ -123,7 +123,7 @@ function sourceRows(w) {
         h('span', { class: 'cmp-src' }, SOURCES[x.source]?.label || x.source,
           x.title ? h('span', { class: 'cmp-via', text: [x.title, viaText(x.via)].filter(Boolean).join(' · ') }) : x.via ? h('span', { class: 'cmp-via', text: viaText(x.via) }) : null),
         isBest && list.length > 1 ? h('span', { class: 'pill deal', text: 'günstigste' }) : null,
-        h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }, x.info && x.price != null ? h('small', { class: 'cmp-note', text: 'ohne Gepäck' }) : null),
+        h('span', { class: 'cmp-price', text: x.error ? 'nicht erreichbar' : x.price == null ? 'nichts gefunden' : fmtPrice(x.price, w.currency) }, x.price != null && (x.info || perPerson(w, x.price)) ? h('small', { class: 'cmp-note', text: [perPerson(w, x.price), x.info ? 'ohne Gepäck' : null].filter(Boolean).join(', ') }) : null),
         safeLink(x.link) ? icon('external') : null,
       ];
       return safeLink(x.link)
@@ -145,12 +145,13 @@ export async function openWatchDetail(w, { watches, edit, copy, loadPoints, togg
   ].filter(Boolean).join(' · ');
 
   const sheet = openSheet({
-    title: `${KINDS[w.kind]?.emoji || ''} ${w.title}`,
+    title: `${KINDS[w.kind]?.emoji || ''} ${niceTitle(w)}`,
     wide: true,
     body: [
       h('p', { class: 'muted', style: { margin: '0 0 12px' }, text: subtitle(w) }),
       chartSlot,
       statsSlot,
+      w.kind === 'flight' && perPerson(w, w.last_price) ? h('p', { class: 'hint', text: `Alle Preise gelten für alle zusammen. Gerade ${perPerson(w, w.last_price)}. Vergleichsportale zeigen oft nur den Preis für eine Person.${bagText(w).note ? ` Im aktuellen Preis steckt ${bagText(w).note.replace('+ ', '')} (laut Google). In der Liste unten stehen die Preise ohne Koffer.` : ''}` }) : null,
       insightBox(w),
       w.kind === 'flight' && w.params?.flex ? calendarChart(w) : null,
       w.kind === 'explore' ? h('div', { class: 'section-title', text: 'Günstigste Ziele' }) : null,
@@ -166,7 +167,7 @@ export async function openWatchDetail(w, { watches, edit, copy, loadPoints, togg
       h('div', { class: 'detail-actions' },
         link ? h('a', { class: 'btn small', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Angebot ansehen', icon('external')) : null,
         w.last_price != null ? h('button', { class: 'btn small secondary', type: 'button', onclick: share }, icon('share'), 'Teilen') : null,
-        h('button', { class: 'btn small secondary', type: 'button', onclick: () => { sheet.close(); edit(w); } }, icon('edit'), 'Bearbeiten'),
+        h('button', { class: 'btn small secondary', type: 'button', onclick: () => { sheet.close(); edit(w); } }, icon('edit'), 'Daten ändern'),
         h('button', { class: 'btn small secondary', type: 'button', onclick: () => { sheet.close(); copy(w); } }, icon('copy'), 'Kopieren'),
         w.active ? h('button', { class: 'btn small secondary', type: 'button', onclick: soon }, icon('refresh'), 'Bald neu suchen') : null,
         h('button', { class: 'btn small secondary', type: 'button', onclick: () => { sheet.close(); toggleActive(w); } }, icon(w.active ? 'pause' : 'play'), w.active ? 'Pausieren' : 'Fortsetzen'),
@@ -183,7 +184,7 @@ export async function openWatchDetail(w, { watches, edit, copy, loadPoints, togg
   }
 
   async function share() {
-    const result = await shareText({ title: w.title, text: offerText(w), url: link || undefined });
+    const result = await shareText({ title: niceTitle(w), text: offerText(w), url: link || undefined });
     if (result === 'copied') toast('Angebot kopiert – jetzt einfach einfügen.');
     else if (result === 'failed') toast('Teilen hat auf diesem Gerät nicht geklappt.');
   }

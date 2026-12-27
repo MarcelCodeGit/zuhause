@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v2.2.1';
+const VERSION = 'zuhause-v2.6.0';
 const SHELL = [
   './',
   'index.html',
@@ -15,6 +15,9 @@ const SHELL = [
   'js/ui.js',
   'js/backend.js',
   'js/sync.js',
+  'js/art.js',
+  'js/art-food.js',
+  'js/share.js',
   'js/push.js',
   'js/install.js',
   'js/modules/index.js',
@@ -43,6 +46,7 @@ const SHELL = [
   'js/modules/travel/travel.js',
   'js/modules/travel/common.js',
   'js/modules/travel/form.js',
+  'js/modules/travel/link.js',
   'js/modules/travel/detail.js',
   'js/modules/travel/airports.js',
   'js/modules/travel/guide.js',
@@ -97,7 +101,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== VERSION) await caches.delete(key);
+    for (const key of await caches.keys()) if (key !== VERSION && key !== 'zuhause-share') await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -105,11 +109,26 @@ self.addEventListener('activate', (event) => {
 // Netz zuerst (damit Updates sofort ankommen), bei schlechtem Netz nach 2,5 s aus dem Speicher.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (request.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/teilen')) { event.respondWith(takeShare(request)); return; }
+  if (request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return; // Supabase & Co. nie zwischenspeichern
   event.respondWith(networkFirst(request, event));
 });
+
+// „Teilen“ aus einer anderen App: Text und Foto kurz auf dem Gerät ablegen, share.js holt sie ab und löscht sie
+async function takeShare(request) {
+  try {
+    const form = await request.formData();
+    const text = (k) => String(form.get(k) || '').slice(0, 20000);
+    const file = form.get('file');
+    await caches.delete('zuhause-share');
+    const cache = await caches.open('zuhause-share');
+    if (file && typeof file !== 'string' && file.size) await cache.put('./shared-file', new Response(file, { headers: { 'Content-Type': file.type || 'image/jpeg' } }));
+    await cache.put('./shared-info', new Response(JSON.stringify({ title: text('title'), text: text('text'), url: text('url') }), { headers: { 'Content-Type': 'application/json' } }));
+  } catch { /* share.js meldet, dass nichts ankam */ }
+  return Response.redirect('./?shared=1', 303);
+}
 
 async function networkFirst(request, event) {
   const cache = await caches.open(VERSION);
