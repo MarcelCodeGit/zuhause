@@ -303,7 +303,7 @@ export function createGuide(root, { ctx, watches }) {
 
   function drawQuick() {
     const fromWatches = [...new Set(watches.all().filter((w) => w.kind === 'flight' && !isPast(w)).map(destinationOf).filter(Boolean))];
-    const fromSpots = [...new Set(spots.all().map((s) => s.place))];
+    const fromSpots = [...new Set(spots.all().map((s) => s.place))].filter((n) => n !== 'Weltkarte');
     const names = [...new Set([...fromSpots, ...fromWatches])].filter((n) => n !== place?.label).slice(0, 8);
     fill(quick, names.map((n) => h('button', { type: 'button', onclick: () => chooseByName(n) }, fromSpots.includes(n) ? '📌 ' : '✈️ ', n)));
   }

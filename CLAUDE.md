@@ -127,3 +127,19 @@ Gemeinsame Haushalts-App für zwei Personen (PWA). Sprache der Oberfläche und K
 - `threshold` bleibt der GESAMTpreis, bei Flügen gibt das Formular pro Person ein (× Reisende).
 - Kofferpreis: worker/src/sources/bags.mjs (Google-Buchungsoptionen, 60 Tage gemerkt). Nichts gefunden → „Koffer unbekannt“, nie schätzen.
 - `link.js`: `parseFlightLink` liest Skyscanner-Links, share.js öffnet sie direkt.
+
+## v2.7: Weltkarte
+- `modules/travel/world/`: `index.js` (Oberfläche, Verlauf-Ebenen über `history.pushState({wk})`), `map.js` (MapLibre, Kugel, Kamera, Gelände, Nadeln), `style.js` (Kartenstil, zwei Farbwelten), `data.js` (Inhalte, rein testbar), `geo.js`. Styles in `css/karte.css` (Präfix `wk-`). Wird erst beim Öffnen geladen.
+- Quellen ohne Schlüssel: Kacheln OpenFreeMap, Höhen Mapterhorn, Orte Wikidata über QLever (Reserve: Wikidata selbst, höchstens 30 km), Wege OpenStreetMap über QLever, Tipps Wikivoyage, Bilder Wikimedia (`haswbstatement:P180` = zeigt den Ort, `P6731` = ausgezeichnet). QLever erlaubt 30 s Rechenzeit pro Minute: Abfragen klein halten, kein `wdt:P17/rdfs:label`.
+- Edge Function `place-photos` (Unsplash, Pexels, Pixabay), Schlüssel nur als Supabase-Secret. Nicht eingerichtet → `backend.placePhotos()` gibt `[]`.
+- Herzen: `trip_spots` mit `place: 'Weltkarte'`, `item_key: karte:<user>:<ort>`. Der Reiseziel-Guide blendet diesen Ort aus.
+- `data/places.json`, `names.json`, `borders.json` und `data/earth/` sind erzeugt (gemeinfreie Quellen). Caches `zuhause-karte` (Inhalte) und `zuhause-erde` (Kugel) überleben Updates, siehe `KEEP` in `sw.js`.
+- Beschriftung ohne `glyphs`: MapLibre zeichnet mit den Schriften „Geist Medium/Semibold/Italic“ aus `karte.css`.
+- Test: `dev-tests/js/karte-test.mjs`.
+
+## v2.8: Bucket List und Preiswächter
+- `modules/travel/goals.js` (rein, ohne Oberfläche): `findGoal(titel)`, `themeOf`, `nearestAirport`, `goalHits`, `newHits`. Wird von App **und** `worker/src/run.mjs` importiert. Regionen und Länder stehen in `airports.js` (`REGIONS`).
+- Verbindung: `travel_watches.params.bucket = <bucket_items.id>` (kein eigenes Feld, kein schema.sql). Ein bestehender Wächter zum selben Flughafen zählt auch.
+- Worker: Bei `explore` werden alle Funde (`all`, nicht gespeichert) mit offenen Zielen verglichen, Treffer in `last_result.goals` (`said` = zuletzt gemeldeter Preis).
+- Tests: `worker/test/goals.test.mjs`.
+

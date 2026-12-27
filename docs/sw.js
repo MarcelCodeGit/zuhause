@@ -1,6 +1,7 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v2.6.0';
+const VERSION = 'zuhause-v2.8.0';
+const KEEP = ['zuhause-share', 'zuhause-karte', 'zuhause-erde']; // Geteiltes, gemerkte Orte und die Erdkugel überleben Updates
 const SHELL = [
   './',
   'index.html',
@@ -8,6 +9,7 @@ const SHELL = [
   'manifest.webmanifest',
   'css/app.css',
   'css/licht.css',
+  'css/karte.css',
   'fonts/geist-latin-wght-normal.woff2',
   'fonts/geist-latin-ext-wght-normal.woff2',
   'js/theme-init.js',
@@ -50,6 +52,15 @@ const SHELL = [
   'js/modules/travel/detail.js',
   'js/modules/travel/airports.js',
   'js/modules/travel/guide.js',
+  'js/modules/travel/goals.js',
+  'js/modules/travel/world/index.js',
+  'js/modules/travel/world/map.js',
+  'js/modules/travel/world/style.js',
+  'js/modules/travel/world/geo.js',
+  'js/modules/travel/world/data.js',
+  'data/places.json',
+  'data/names.json',
+  'data/borders.json',
   'js/modules/wir/wir.js',
   'js/modules/wir/common.js',
   'js/modules/wir/calendar.js',
@@ -83,6 +94,7 @@ const SHELL = [
   'js/modules/lernen/lessons/w08.js',
   'js/modules/settings/settings.js',
   'vendor/supabase.js',
+  'vendor/maplibre-gl.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -101,7 +113,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== VERSION && key !== 'zuhause-share') await caches.delete(key);
+    for (const key of await caches.keys()) if (key !== VERSION && !KEEP.includes(key)) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -113,8 +125,19 @@ self.addEventListener('fetch', (event) => {
   if (request.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/teilen')) { event.respondWith(takeShare(request)); return; }
   if (request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return; // Supabase & Co. nie zwischenspeichern
+  if (url.pathname.includes('/data/earth/')) { event.respondWith(cacheFirst(request)); return; }
   event.respondWith(networkFirst(request, event));
 });
+
+// Kacheln der Erdkugel ändern sich nie: einmal laden, dann vom Gerät
+async function cacheFirst(request) {
+  const cache = await caches.open('zuhause-erde');
+  const hit = await cache.match(request, { ignoreSearch: true });
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone()).catch(() => {});
+  return response;
+}
 
 // „Teilen“ aus einer anderen App: Text und Foto kurz auf dem Gerät ablegen, share.js holt sie ab und löscht sie
 async function takeShare(request) {

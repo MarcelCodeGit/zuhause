@@ -98,6 +98,18 @@ export function buildNotification(watch, result, { again = false, low = false, p
   };
 }
 
+// Ein Ziel der Bucket List taucht bei „Überall hin“ auf. Preis wie überall pro Person
+export function buildGoalNotification(goal, watch) {
+  const people = Math.max(1, (Number(watch.params?.adults) || 1) + (Number(watch.params?.children) || 0));
+  const price = money(people > 1 ? Math.round(goal.price / people) : goal.price, watch.currency || 'EUR');
+  return {
+    title: `🌟 Bucket List: ${goal.name} ab ${price}${people > 1 ? ' pro Person' : ''}`.slice(0, 120),
+    body: `Passt zu „${goal.title}“${goal.start ? `, ${dayRange(goal.start, goal.end)}` : ''}. Gefunden mit „Überall hin“.`.slice(0, 240),
+    url: './#/wir?tab=bucket',
+    tag: `bucket-${goal.id}`,
+  };
+}
+
 // ---------- Wochenrückblick (sonntags ab 17 Uhr deutscher Zeit) ----------
 function berlinParts(now) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {

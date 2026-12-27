@@ -7,12 +7,12 @@ import {
   NEW_KINDS, NIGHTS, BAGS, isStay, MAX_SPAN, flexPlan, PRECISION, PLAN_LIMIT, STOPS_ORDER, checkedChoices, flightTitle,
 } from './common.js';
 
-// existing: Wächter zum Bearbeiten · template: Wächter als Vorlage für einen neuen (ohne Daten)
-export function openWatchForm({ watches, existing = null, template = null, onSaved }) {
+// existing: Wächter zum Bearbeiten · template: Wächter als Vorlage für einen neuen (ohne Daten) · prefill: nur Start und Ziel (von der Weltkarte)
+export function openWatchForm({ watches, existing = null, template = null, prefill = null, onSaved }) {
   const base = existing || template;
   let kind = base?.kind || 'flight';
-  const p = { ...(base?.params || {}) };
-  if (template) { delete p.outbound; delete p.return; delete p.checkin; delete p.checkout; delete p.ym; delete p.until; delete p.flex; }
+  const p = { ...(base?.params || prefill || {}) };
+  if (template) { delete p.bucket; delete p.outbound; delete p.return; delete p.checkin; delete p.checkout; delete p.ym; delete p.until; delete p.flex; }
   // Neue Wächter: Flug oder „Überall hin“. Unterkünfte nur noch beim Bearbeiten alter Wächter.
   if (!base && isStay(kind)) kind = 'flight';
   const kindChoices = Object.keys(KINDS).filter((k) => NEW_KINDS.includes(k) || (base && k === base.kind));
@@ -373,6 +373,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     params.sources = Object.keys(SOURCES).filter((id) => chosen[groupOf(kind)].has(id) && SOURCES[id].kinds.includes(kind));
     if (params.flex) params.sources = ['google_flights', ...params.sources.filter((id) => id === 'skyscanner')];
     if (alertLow.value) params.alert_low = true;
+    if (p.bucket) params.bucket = p.bucket; // gehört zu einem Ziel der Bucket List
     const shown = Number(String(threshold.value).replace(',', '.'));
     // Gespeichert wird immer der Gesamtpreis. Unverändert gelassen → krumme Beträge bleiben genau erhalten
     const n = people.adults + people.children;
@@ -387,7 +388,7 @@ export function openWatchForm({ watches, existing = null, template = null, onSav
     // Nur Einstellungen geändert (Quellen, Tiefstpreis-Alarm)? Dann bleibt der Preisverlauf erhalten.
     // Reihenfolge der Felder und leere Werte dürfen keine Rolle spielen (die Datenbank sortiert um)
     const flat = (o) => Object.keys(o).sort().filter((k) => ![null, undefined, '', 0, '0'].includes(o[k])).map((k) => `${k}=${typeof o[k] === 'object' ? flat(o[k]) : o[k]}`).join('&');
-    const searchPart = ({ sources, alert_low: alertFlag, since, precision: pr, link: lk, ...rest }) => flat(rest);
+    const searchPart = ({ sources, alert_low: alertFlag, since, precision: pr, link: lk, bucket: bk, ...rest }) => flat(rest);
     const searchChanged = existing && (existing.kind !== kind || searchPart(existing.params || {}) !== searchPart(params));
     let saved;
     const fresh = { last_price: null, best_price: null, last_result: null, last_checked_at: null };

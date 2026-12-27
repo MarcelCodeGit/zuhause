@@ -42,8 +42,8 @@ export default {
       paneTabs, watchPane, guidePane);
     function setPane(p, place, plan = false) {
       pane = p;
-      paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['guide', 'Reiseziele']].map(([id, label]) => h('button', {
-        type: 'button', role: 'tab', 'aria-selected': String(id === pane), text: label, onclick: () => setPane(id),
+      paneTabs.replaceChildren(...[['watch', 'Preiswächter'], ['map', 'Weltkarte'], ['guide', 'Reiseziele']].map(([id, label]) => h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(id === pane), text: label, 'aria-haspopup': id === 'map' ? 'dialog' : null, onclick: () => (id === 'map' ? openMap() : setPane(id)),
       })));
       watchPane.hidden = pane !== 'watch';
       guidePane.hidden = pane !== 'guide';
@@ -55,9 +55,25 @@ export default {
     }
     setPane('watch');
 
-    const openForm = (existing, template = null) => openWatchForm({
-      watches, existing, template, onSaved: (id) => { highlight = id; render(); },
+    const openForm = (existing, template = null, prefill = null) => openWatchForm({
+      watches, existing, template, prefill, onSaved: (id) => { highlight = id; render(); },
     });
+
+    // Weltkarte: liegt als eigene Fläche über allem, wird erst beim ersten Öffnen geladen
+    let mapLoading = false;
+    async function openMap(start = null) {
+      if (mapLoading) return;
+      mapLoading = true;
+      try {
+        const { openWorldMap } = await import('./world/index.js');
+        openWorldMap({
+          ctx, watches, openForm, start,
+          showWatch: (id) => { highlight = id; setPane('watch'); render(); },
+          openPlan: (place, plan) => setPane('guide', place || undefined, plan),
+        });
+      } catch (e) { console.warn(e); toast('Die Weltkarte konnte nicht geladen werden. Seid ihr online?'); }
+      mapLoading = false;
+    }
 
     // ---------- Push-Hinweis ----------
     async function renderPush() {
@@ -173,6 +189,7 @@ export default {
       edit: (x) => openForm(watches.get(x.id) || x),
       copy: (x) => openForm(null, x),
       explore: (place) => setPane('guide', place),
+      onMap: (x) => openMap({ code: String(x.params?.to || '').split(',')[0] }),
     });
 
     // ---------- Karten ----------
@@ -350,7 +367,7 @@ export default {
         visible = true;
         highlight = params?.get?.('watch') || null;
         if (params?.get?.('entdecken') != null) { setPane('guide', params.get('entdecken') || undefined, params.get('plan') === '1'); window.history.replaceState(null, '', '#/reisen'); }
-        else if (highlight) setPane('watch');
+        else if (params?.get?.('karte') != null) { const name = params.get('karte'); window.history.replaceState(null, '', '#/reisen'); openMap(name ? { name } : null); } else if (highlight) setPane('watch');
         render();
         renderPush();
       },

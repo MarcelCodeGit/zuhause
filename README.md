@@ -216,6 +216,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 | **SerpApi** | 250 Suchen/Monat | Jede Prüfung kostet **1 Suche pro Quelle**. Ein Flug mit Google Flights und Skyscanner kostet 1× täglich ca. 60 Suchen im Monat, eine Villa mit Google Hotels und Airbnb ebenfalls ca. 60, „Überall hin“ ca. 30. Filter, Tiefstpreis-Alarm und Wochenrückblick kosten nichts extra. Mit allen Quellen reicht das Gratis-Kontingent also für etwa 4 Wächter; wer „alle 2 Tage“ suchen lässt, kommt doppelt so weit. Skyscanner braucht außerdem einmalig 1 Suche pro neuem Flughafen. Die App zeigt den Verbrauch an, und bei 240 Suchen hört die automatische Suche bis zum Monatsende auf. Mehr Suchen gibt es bei SerpApi ab 25 $/Monat (1.000 Suchen); dann in GitHub unter Settings → Secrets and variables → Actions → **Variables** `MONTHLY_SEARCH_LIMIT` passend erhöhen. |
 | **Supabase** | 500 MB Datenbank, 50.000 Nutzer | Gratis-Projekte werden nach 7 Tagen ohne Aktivität pausiert. Der Preiswächter greift alle 3 Std. auf die Datenbank zu und hält sie so wach. Falls doch einmal pausiert: Dashboard → **Resume project**. |
 | **GitHub** | Pages + Actions für öffentliche Repos | GitHub stoppt Zeitpläne nach 60 Tagen ohne Aktivität. Deshalb macht der Workflow alle ~45 Tage einen winzigen „Lebenszeichen“-Commit. |
+| **Weltkarte** | alles, ohne Konto | Karten von OpenFreeMap, Höhen von Mapterhorn, Orte von Wikidata und Wikivoyage, Bilder von Wikimedia. Freiwillige Projekte: Fällt eines aus, zeigt die App die einfache Karte oder „Nochmal versuchen“. |
 
 **Was eine Web-App nicht kann:**
 
@@ -240,6 +241,10 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 2.8** (Preiswächter in der Bucket List, über 300 Flughäfen) braucht nur die ZIP. Sie enthält auch 2.7.
+
+**Version 2.7** (Weltkarte unter „Reisen“) braucht nur die ZIP. Für noch mehr Fotos zusätzlich einmal den Abschnitt „Weltkarte: mehr Fotos freischalten“ machen, das ist freiwillig.
 
 **Version 2.5** (Preiswächter: Reiselänge von–bis, Preis pro Person, Daten nachträglich ändern) braucht nur die ZIP.
 
@@ -361,3 +366,38 @@ Unter **Wir → Dates → Blind Date** plant eine Person ein Date, die andere si
 - **Android:** in einer anderen App auf **Teilen → Zuhause** (Links, Text, Fotos). Dafür muss Zuhause über Chrome installiert sein. Taucht es nicht auf oder nimmt keine Fotos an: App entfernen und neu installieren, die Daten bleiben online.
 - **iPhone und PC:** Link kopieren und auf **Heute** in die Eingabezeile einfügen.
 - Die App schlägt vor, wohin es gehört (Rezept, Anschaffung, Termin, Date-Idee, Reise, Einkauf). Gespeichert wird erst nach dem Antippen. Fotos werden auf dem Gerät gelesen und nicht hochgeladen.
+
+## Bucket List und Preiswächter
+
+Bei Reisezielen steht in der Bucket List der Knopf **Preis beobachten**. Erkennt die App den Ort im Titel oder in der Beschreibung („Madeira“, „Nordlichter in Island sehen“), ist das Ziel im Formular schon ausgefüllt. Sonst fragt sie einmal und macht Vorschläge. Danach steht der aktuelle Preis pro Person direkt am Ziel, ein Tipp öffnet den Preiswächter.
+
+- Beobachtet ihr das Ziel schon, zeigt die App diesen Preis, ohne einen zweiten Wächter anzulegen.
+- **Erlebt!** oder Löschen pausiert den zugehörigen Wächter, damit er keine Suchen mehr verbraucht.
+- Taucht ein Ziel bei **Überall hin** auf, kommt eine Nachricht. Das kostet keine zusätzliche Suche. Noch einmal gemeldet wird erst, wenn es mindestens 15 % günstiger ist.
+
+## Weltkarte
+
+**Reisen → Weltkarte** öffnet eine drehbare Erdkugel. Auf einen Ort tippen fliegt hin, der Regler stellt den Umkreis ein (0, 10, 20, 30, 50 oder 100 km). Dann kommen zehn Bilder mit Ort und Entfernung, Aktivitäten, fünf schöne Orte in der Nähe und der Weg dorthin: mit dem Auto oder als Flugpreis.
+
+- **Berge:** Ab Alpen-Nähe zeigt die Karte Relief, Gipfel mit Höhe und nach dem Anflug echte 3D-Berge. Zwei Finger nach oben kippen, drehen dreht.
+- **Herzen:** Jeder hat ein Herz. Mögt ihr beide denselben Ort, wird es gelb, und er kann auf die Bucket List.
+- **Preise:** Ziele aus dem Preiswächter und aus „Überall hin“ stehen als gelbe Schilder auf der Kugel.
+- **Passt nicht:** Blendet ein falsches Bild auf diesem Gerät dauerhaft aus.
+- **Ansicht** (Stapel-Symbol oben): Farben Natur oder Grau, Berge in 3D, ruhige Karte für ältere Handys.
+
+Alles ist kostenlos und braucht kein Konto. Karte und Bilder brauchen Internet. Ziele und Aktivitäten schon besuchter Orte bleiben zwei Wochen auf dem Gerät.
+
+### Weltkarte: mehr Fotos freischalten (freiwillig, etwa 10 Minuten)
+
+Ohne diesen Schritt kommen die Bilder von Wikimedia, ausgezeichnete zuerst. Mit kostenlosen Schlüsseln kommen Unsplash, Pexels und Pixabay dazu. Einer reicht, alle drei sind am schönsten.
+
+1. **Schlüssel holen** (jeweils kostenlos anmelden):
+   - Unsplash: <https://unsplash.com/oauth/applications> → **New Application**, Bedingungen bestätigen, Name „Zuhause“ → den **Access Key** kopieren (nicht den Secret Key).
+   - Pexels: <https://www.pexels.com/api/> → **Your API Key**, kurz ausfüllen „private App für zwei Personen“ → Schlüssel kopieren.
+   - Pixabay: <https://pixabay.com/api/docs/> → angemeldet steht der Schlüssel im Abschnitt „Search Images“ bei **key**.
+2. **Schlüssel eintragen:** Supabase → **Edge Functions → Secrets** → diese Namen genau so anlegen und den passenden Schlüssel als Wert einfügen: `UNSPLASH_ACCESS_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`. Die Schlüssel gehören nur dorthin, nicht in `config.js` und nicht in einen Chat.
+3. **Funktion anlegen:** Supabase → **Edge Functions → Deploy a new function → Via Editor**. Name genau `place-photos`, Beispielcode löschen, Inhalt von `supabase/functions/place-photos/index.ts` einfügen → **Deploy function**.
+4. In der Funktion unter **Settings** den Schalter **Verify JWT with legacy secret** ausschalten und speichern. Die Funktion prüft selbst, ob jemand aus eurer App angemeldet ist.
+5. App schließen und neu öffnen. Unter dem großen Bild steht jetzt auch „Unsplash“, „Pexels“ oder „Pixabay“.
+
+Gratis-Grenzen: Unsplash 50 Suchen pro Stunde, Pexels 200 pro Stunde, Pixabay 100 pro Minute. Ist eine erreicht, nimmt die Karte einfach die anderen Quellen.

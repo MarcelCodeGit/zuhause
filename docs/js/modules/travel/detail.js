@@ -133,7 +133,7 @@ function sourceRows(w) {
 }
 
 // actions: { edit(w), copy(w), loadPoints(w, limit) }
-export async function openWatchDetail(w, { watches, edit, copy, loadPoints, toggleActive, explore }) {
+export async function openWatchDetail(w, { watches, edit, copy, loadPoints, toggleActive, explore, onMap }) {
   const chartSlot = h('div', { class: 'chart-slot' }, h('p', { class: 'hint chart-empty', text: 'Verlauf wird geladen …' }));
   const statsSlot = h('div');
   const r = w.last_result;
@@ -163,6 +163,7 @@ export async function openWatchDetail(w, { watches, edit, copy, loadPoints, togg
       w.kind !== 'explore' ? sourceRows(w) : null,
       w.kind === 'flight' ? stayLinks(w) : null,
       w.kind === 'flight' && explore && destinationOf(w) ? h('button', { class: 'btn small secondary explore-btn', type: 'button', onclick: () => { sheet.close(); explore(destinationOf(w)); } }, '🧭 ', `${destinationOf(w)} entdecken`) : null,
+      w.kind === 'flight' && onMap && destinationOf(w) ? h('button', { class: 'btn small secondary map-btn', type: 'button', onclick: () => { sheet.close(); onMap(w); } }, icon('globe'), 'Auf der Weltkarte') : null,
       h('p', { class: 'hint', style: { margin: '14px 2px 4px' }, text: checked }),
       h('div', { class: 'detail-actions' },
         link ? h('a', { class: 'btn small', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Angebot ansehen', icon('external')) : null,

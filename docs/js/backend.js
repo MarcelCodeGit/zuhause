@@ -151,6 +151,18 @@ export class SupabaseBackend {
     return res.data.kind ? res.data : { kind: 'recipe', title: res.data.title, image: res.data.image, recipe: res.data };
   }
 
+  // Fotos von Unsplash, Pexels und Pixabay über unsere Edge Function „place-photos“.
+  // Nicht eingerichtet oder gerade gestört: leer zurück und fünf Minuten nicht mehr fragen, die Karte nimmt dann Wikimedia.
+  async placePhotos(places) {
+    if (this.photosOff && Date.now() - this.photosOff < 3e5) return [];
+    try {
+      const res = await this.sb.functions.invoke('place-photos', { body: { places } });
+      if (!res.error && res.data?.services?.length) return res.data.photos || [];
+    } catch { /* unten */ }
+    this.photosOff = Date.now();
+    return [];
+  }
+
   // ----- Allgemeiner Tabellen-Zugriff -----
   async rpc(fn, args) {
     try { return check(await this.sb.rpc(fn, args)); } catch (e) { throw toAppError(e); }
@@ -198,7 +210,7 @@ export class SupabaseBackend {
 //  Demo-Modus: alles im Browser-Speicher, zum Ausprobieren ohne Server
 // =====================================================================
 export const SCHEMA_VERSION = 24; // muss zu supabase/schema.sql (Funktion schema_version) passen
-const DEMO_KEY = 'zuhause-demo-db-v15';
+const DEMO_KEY = 'zuhause-demo-db-v16';
 const DEMO_USER = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@zuhause.app' };
 
 export class DemoBackend {
@@ -291,6 +303,7 @@ export class DemoBackend {
     await new Promise((r) => setTimeout(r, 250));
     return window.__ZUHAUSE_LINK_MOCK ? window.__ZUHAUSE_LINK_MOCK(url) : null;
   }
+  async placePhotos(places) { return window.__ZUHAUSE_FOTO_MOCK ? window.__ZUHAUSE_FOTO_MOCK(places) : []; }
   async schemaVersion() { return SCHEMA_VERSION; }
 
   async select(table, { eq = {}, order, ascending = true, limit } = {}) {
@@ -569,7 +582,8 @@ function demoKitchen(hid, iso) {
     recipes, meal_plan: plan, pantry_items: pantry, food_log: log,
     user_settings: [{ id: uuid(), household_id: hid, user_id: DEMO_USER.id, settings: { tax: { profiles: { [new Date().getFullYear()]: 'master' } } }, created_at: iso(1e8), updated_at: iso(1e8) }],
     shopping_templates: [{ id: uuid(), household_id: hid, name: 'Unser Wocheneinkauf', emoji: '🏠', items: ['Milch', 'Skyr', 'Haferflocken', 'Bananen', 'Äpfel', 'Brot', 'Eier', 'Gurke', 'Tomaten'], created_at: iso(4e8), updated_at: iso(4e8) }],
-    trip_spots: [],
+    trip_spots: [[PARTNER, 'Funchal', 32.65, -16.91, 'Hauptstadt von Madeira, Portugal'], [PARTNER, 'Hallstatt', 47.56, 13.65, 'Ort am See, Österreich'], [DEMO_USER.id, 'Hallstatt', 47.56, 13.65, 'Ort am See, Österreich']]
+      .map(([by, name, lat, lon, note]) => ({ id: uuid(), household_id: hid, place: 'Weltkarte', item_key: `karte:${by.slice(-8)}:${name.toLowerCase()}`, name, category: 'karte', lat, lon, day: null, position: 0, note, image_url: null, created_at: iso(5e8), updated_at: iso(5e8) })),
   };
 }
 

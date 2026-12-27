@@ -45,7 +45,7 @@ export function parseExplore(json, watch) {
     .filter((d) => !maxMin || typeof d.flight_duration !== 'number' || d.flight_duration <= maxMin)
     .sort((a, b) => a.flight_price - b.flight_price);
   if (!list.length) return { price: null, link: fallbackLink, title: null, detail: null, count: 0, destinations: [] };
-  const destinations = list.slice(0, 8).map((d) => ({
+  const compact = (d) => ({
     name: String(d.name).slice(0, 60),
     country: d.country ? String(d.country).slice(0, 40) : null,
     price: round2(d.flight_price),
@@ -57,7 +57,8 @@ export function parseExplore(json, watch) {
     minutes: typeof d.flight_duration === 'number' ? d.flight_duration : null,
     code: /^[A-Z]{3}$/.test(d.destination_airport?.code || '') ? d.destination_airport.code : null,
     link: httpsOrNull(d.link),
-  }));
+  });
+  const destinations = list.slice(0, 8).map(compact);
   const best = destinations[0];
   return {
     price: best.price,
@@ -72,6 +73,7 @@ export function parseExplore(json, watch) {
     ].filter(Boolean).join(' · '),
     count: list.length,
     destinations,
+    all: list.map(compact), // alle Funde, nur zum Abgleich mit der Bucket List (wird nicht gespeichert)
   };
 }
 

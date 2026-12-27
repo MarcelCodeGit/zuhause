@@ -6,11 +6,12 @@ import { callSerpApi, ProviderError, BudgetError } from './serpapi.mjs';
 import { SOURCES, sourcesFor } from './sources/index.mjs';
 import { bagInfo } from './sources/bags.mjs';
 import {
-  decide, isExpired, buildNotification, monthKey, startOfNextMonth, readConfig, isDigestTime, weekKey, buildDigest,
+  decide, isExpired, buildNotification, buildGoalNotification, monthKey, startOfNextMonth, readConfig, isDigestTime, weekKey, buildDigest,
 } from './evaluate.mjs';
 import { createPusher } from './push.mjs';
 import { isReminderTime, isDatesTime, sendReminders, runDates } from './wir.mjs';
 import { runLearn } from './learn.mjs';
+import { goalHits, newHits } from '../../docs/js/modules/travel/goals.js';
 
 export async function main({
   env = process.env,
@@ -134,6 +135,14 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
       bag.count = Number(watch.params.checked);
       if (bag.state === 'fee') total = Math.round((total + bag.fee * bag.count) * 100) / 100;
     }
+    // „Überall hin“: Ist ein Ziel der Bucket List dabei? Kostet keine zusätzliche Suche
+    let goals = null;
+    if (watch.kind === 'explore') {
+      try {
+        const open = rows(await db.from('bucket_items').select('id, title, description, status').eq('household_id', watch.household_id).eq('status', 'open'));
+        goals = newHits(goalHits(open, answered.find((r) => Array.isArray(r.all))?.all), watch.last_result?.goals);
+      } catch (e) { log(`   Bucket List nicht lesbar: ${e.message}`); }
+    }
     const decision = decide(watch, total, now());
     const patch = {
       ...decision.patch,
@@ -150,6 +159,7 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
         best_dates: watch.params?.flex && best?.trip?.o && !best.best ? { o: best.trip.o, r: best.trip.r || null, p: best.price, route: `${best.trip.from}-${best.trip.to}` } : answered.find((r) => r.best)?.best || null,
         trip: best?.trip || null, // Airline, Zeiten, Flughäfen für die Karte
         bag,
+        ...(goals ? { goals: goals.map(({ tell, title, ...g }) => g) } : {}), // Treffer der Bucket List
         sources: results.map((r) => ({
           source: r.source, price: r.price ?? null, title: r.title || null, detail: r.detail || null,
           link: r.link || null, via: r.via || null, error: r.error || null, ...(r.info ? { info: true } : {}),
@@ -167,6 +177,11 @@ async function checkWatches({ cfg, db, fetchImpl, send, now, log }) {
         sourceLabel: watch.kind === 'explore' ? '' : best.label, via: best.via,
       });
       stats.pushes += await notifyHousehold(db, send, watch.household_id, payload, log, cfg);
+    }
+    // Höchstens zwei Bucket-List-Treffer auf einmal melden, die günstigsten zuerst
+    for (const g of (goals || []).filter((x) => x.tell).sort((a, b) => a.price - b.price).slice(0, 2)) {
+      log(`🌟 Bucket List: „${g.title}“ → ${g.name} ${g.price}`);
+      stats.pushes += await notifyHousehold(db, send, watch.household_id, buildGoalNotification(g, watch), log, cfg);
     }
   }
 

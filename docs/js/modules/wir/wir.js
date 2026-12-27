@@ -17,6 +17,7 @@ export default {
       dateEvents: ctx.collection('date_events'),
       dateIdeas: ctx.collection('date_ideas'),
       bucket: ctx.collection('bucket_items'),
+      watches: ctx.collection('travel_watches'),
       sport: ctx.collection('sport_sessions'),
       steps: ctx.collection('activity_days'),
       settings: ctx.collection('user_settings'),
@@ -52,7 +53,7 @@ export default {
     }
 
     // Sheets nicht unter der Hand neu zeichnen – nur die Ansicht dahinter
-    const unsubs = [w.events, w.dateLog, w.dateEvents, w.dateIdeas, w.bucket, w.sport, w.steps, w.settings, ...['blind_dates', 'blind_secrets', 'blind_hints', 'blind_notes'].map((t) => ctx.collection(t))].map((c) => c.subscribe(() => render()));
+    const unsubs = [w.events, w.dateLog, w.dateEvents, w.dateIdeas, w.bucket, w.watches, w.sport, w.steps, w.settings, ...['blind_dates', 'blind_secrets', 'blind_hints', 'blind_notes'].map((t) => ctx.collection(t))].map((c) => c.subscribe(() => render()));
     await Promise.all(['calendar_events', 'date_log', 'date_events', 'date_ideas', 'bucket_items', 'sport_sessions', 'activity_days', 'user_settings', 'blind_dates', 'blind_secrets', 'blind_hints', 'blind_notes'].map((t) => ctx.collectionReady(t)));
     render();
     views.dates.refreshWeather();
