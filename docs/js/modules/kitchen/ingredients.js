@@ -1,20 +1,16 @@
 // Zutaten verstehen: „200 g Mehl“, „2 EL Olivenöl“, „1/2 TL Salz“, „3 Zehen Knoblauch“
 // → { name, amount, unit, grams } – für Nährwerte, Mengen umrechnen und die Einkaufsliste.
 import { parseEntry, norm } from '../shopping/catalog.js';
+import { fmtNumber, readAmount, unitWord } from '../shopping/mengen.js';
 
+// Diese Einheiten zählen beim Rechnen wie eine andere
+const LIKE = Object.fromEntries(Object.entries({
+  Päckchen: 'Packung,Pack,Paket,Pck.,Pkg.,Pkt.,Tüte,Tütchen,Beutel,Karton,Schachtel,Schale,Schälchen,Tube,Rolle,Block', Dose: 'Döschen', Glas: 'Gläschen', Flasche: 'Fläschchen',
+  Zweig: 'Stiel,Stängel', Handvoll: 'Beet,Kästchen', Bund: 'Topf', Schuss: 'Tropfen,Spritzer', Msp: 'Messerspitze', Stück: 'Kugel',
+}).flatMap(([unit, words]) => words.split(',').map((w) => [w, unit])));
 // Einheiten → Gramm (bzw. ml ≈ g). Löffelmaße hängen von der Zutat ab, siehe spoonGrams().
-const UNIT_ALIASES = [
-  [/^(kg|kilo|kilogramm)$/, 'kg'], [/^(g|gr|gramm)$/, 'g'], [/^(mg)$/, 'mg'],
-  [/^(l|liter)$/, 'l'], [/^(ml|milliliter)$/, 'ml'], [/^(cl)$/, 'cl'], [/^(dl)$/, 'dl'],
-  [/^(el|essl\.?|esslöffel)$/, 'EL'], [/^(tl|teel\.?|teelöffel)$/, 'TL'],
-  [/^(prise|prisen)$/, 'Prise'], [/^(msp\.?|messerspitzen?)$/, 'Msp'],
-  [/^(stk\.?|stück|st\.?|x)$/, 'Stück'], [/^(zehen?)$/, 'Zehe'], [/^(scheiben?)$/, 'Scheibe'],
-  [/^(dosen?)$/, 'Dose'], [/^(becher)$/, 'Becher'], [/^(bund)$/, 'Bund'], [/^(päckchen|pck\.?|pkg\.?|pkt\.?|packung(en)?|pack)$/, 'Päckchen'],
-  [/^(glas|gläser)$/, 'Glas'], [/^(tassen?)$/, 'Tasse'], [/^(handvoll)$/, 'Handvoll'], [/^(stangen?)$/, 'Stange'],
-  [/^(stiele?|zweige?)$/, 'Zweig'], [/^(blätter|blatt)$/, 'Blatt'], [/^(köpfe?|kopf)$/, 'Kopf'], [/^(knollen?)$/, 'Knolle'],
-  [/^(würfel)$/, 'Würfel'], [/^(tropfen|spritzer|schuss)$/, 'Schuss'], [/^(netz)$/, 'Netz'], [/^(flaschen?)$/, 'Flasche'],
-];
-const FIXED_GRAMS = { kg: 1000, g: 1, mg: 0.001, l: 1000, ml: 1, cl: 10, dl: 100, Prise: 0.5, Msp: 0.3, Schuss: 5, Handvoll: 30, Tasse: 150, Zweig: 2, Blatt: 1 };
+const FIXED_GRAMS = { kg: 1000, g: 1, mg: 0.001, l: 1000, ml: 1, cl: 10, dl: 100, Prise: 0.5, Msp: 0.3, Schuss: 5, Handvoll: 30, Tasse: 150, Zweig: 2, Blatt: 1,
+  Tafel: 100, Rippe: 15, Platte: 20, Paar: 100, Laib: 750, Rispe: 400, Streifen: 10, Ring: 10, Portion: 125, cm: 8 };
 
 // Typische Gewichte pro Stück (essbarer Anteil, Richtwerte)
 const PIECE_GRAMS = [
@@ -33,36 +29,11 @@ const PACK_GRAMS = [
   [/backpulver|natron/, 15], [/vanillezucker/, 8], [/puddingpulver/, 37], [/gelatine/, 9], [/pesto|oliven|kapern/, 190],
 ];
 
-export function normalizeUnit(word) {
-  const w = String(word || '').toLowerCase().replace(/\.$/, '');
-  for (const [re, unit] of UNIT_ALIASES) if (re.test(w) || re.test(`${w}.`)) return unit;
-  return null;
-}
-
-// "1/2", "½", "1 ½", "2-3", "1,5" → Zahl
-export function parseNumber(text) {
-  const t = String(text || '').trim().replace(/^ca\.?\s*/i, '');
-  const frac = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
-  let m = t.match(/^(\d+)\s*([½¼¾⅓⅔])$/);
-  if (m) return Number(m[1]) + frac[m[2]];
-  if (frac[t] != null) return frac[t];
-  m = t.match(/^(\d+)\s*\/\s*(\d+)$/);
-  if (m) return Number(m[2]) ? Number(m[1]) / Number(m[2]) : null;
-  m = t.match(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)$/);
-  if (m) return (Number(m[1].replace(',', '.')) + Number(m[2].replace(',', '.'))) / 2;
-  m = t.match(/^\d+(?:[.,]\d+)?$/);
-  return m ? Number(t.replace(',', '.')) : null;
-}
-
-// Menge aus der Notiz einer Zutat: "200 g" → {amount: 200, unit: 'g'}
-export function parseAmount(spec) {
-  const s = String(spec || '').trim();
-  if (!s) return { amount: null, unit: null };
-  const m = s.match(/^(ca\.?\s*)?((?:\d+\s*[½¼¾⅓⅔])|[½¼¾⅓⅔]|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*([a-zäöüß.]+)?/i);
-  if (!m) return { amount: null, unit: null };
-  const amount = parseNumber(m[2]);
-  const unit = m[3] ? normalizeUnit(m[3]) || null : null;
-  return { amount, unit: unit || (m[3] ? null : 'Stück') };
+// Menge aus der Notiz einer Zutat: "200 g" → {amount: 200, unit: 'g', word: 'g'}. word = Einheit, wie sie da steht
+function parseAmount(spec) {
+  const a = readAmount(spec);
+  if (!a) return { amount: null, unit: null, word: '', look: '' };
+  return { amount: a.value, unit: a.unit ? LIKE[a.unit] || a.unit : 'Stück', word: a.unit, look: a.look };
 }
 
 const pick = (table, key, fallback) => {
@@ -98,34 +69,33 @@ export function toGrams(name, amount, unit) {
   return null;
 }
 
-// Eine Zeile verstehen. Rückgabe: { text, name, spec, amount, unit, grams }
+// Eine Zeile verstehen. Rückgabe: { text, name, spec, amount, unit, word, look, grams }
 export function parseIngredient(line) {
   const text = String(line || '').replace(/\s+/g, ' ').trim();
   if (!text) return null;
-  // Klammern sind meist Hinweise: "1 Zwiebel (rot)"
-  const cleaned = text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  // Klammern sind meist Hinweise: "1 Zwiebel (rot)", außer in "2 Zwiebel(n)"
+  const cleaned = text.replace(/([a-zäöüß])\((-?(?:nen|en|er|n|e|s))\)/gi, '$1/$2').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   const { name, spec } = parseEntry(cleaned);
-  const first = spec.split(',')[0].trim();
-  const { amount, unit } = parseAmount(first);
-  return { text, name, spec, amount, unit, grams: toGrams(name, amount, unit) };
+  const { amount, unit, word, look } = parseAmount(spec);
+  return { text, name, spec, amount, unit, word, look, grams: toGrams(name, amount, unit) };
 }
 
-// Mengen für andere Portionen: "200 g" bei 2 → 4 Portionen = "400 g"
+// Runden, wie man es abmisst: 333 g → 335, 12,4 → 12, 1,48 → 1,5
+const round = (n) => { if (n >= 100) return Math.round(n / 5) * 5; if (n >= 10) return Math.round(n); const q = Math.round(n * 4) / 4; return Math.abs(q - n) < 0.05 && q ? q : Math.round(n * 10) / 10 || Math.round(n * 100) / 100; };
+const unitOf = (ing, amount) => (ing.word ? unitWord(ing.word, amount) : ing.unit && ing.unit !== 'Stück' ? unitWord(ing.unit, amount) : '');
+
+// Im Rezept darf „1 ½“ stehen, auf der Einkaufsliste wird daraus „1,5“
 export function fmtAmount(n) {
   if (n == null) return '';
-  if (n >= 100) return String(Math.round(n / 5) * 5);
-  if (n >= 10) return String(Math.round(n));
-  const r = Math.round(n * 4) / 4;
-  const whole = Math.floor(r);
-  const rest = r - whole;
-  const f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[rest];
-  if (f) return whole ? `${whole} ${f}` : f;
-  return String(Math.round(n * 10) / 10).replace('.', ',');
+  const r = round(n);
+  const f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[r % 1];
+  return f ? `${Math.floor(r) || ''} ${f}`.trim() : fmtNumber(r);
 }
+// Mengen für andere Portionen: "200 g" bei 2 → 4 Portionen = "400 g"
 export function scaleIngredient(ing, factor) {
   if (!ing || ing.amount == null || factor === 1) return ing?.text || '';
-  const unitText = ing.unit && ing.unit !== 'Stück' ? ` ${ing.unit}` : '';
-  return `${fmtAmount(ing.amount * factor)}${unitText} ${ing.name}`.trim();
+  const n = ing.amount * factor;
+  return [fmtAmount(n), ing.look, unitOf(ing, round(n)), ing.name].filter(Boolean).join(' ');
 }
 
 // Zutaten mehrerer Rezepte zusammenfassen: gleiche Zutat + gleiche Einheit wird addiert
@@ -138,9 +108,11 @@ export function combineIngredients(lists) {
       const key = `${norm(ing.name)}|${ing.unit || ''}`;
       const prev = map.get(key);
       const amount = ing.amount != null ? ing.amount * factor : null;
-      if (prev) prev.amount = prev.amount != null && amount != null ? prev.amount + amount : prev.amount ?? amount;
-      else map.set(key, { name: ing.name, unit: ing.unit, amount });
+      if (prev) {
+        prev.amount = prev.amount != null && amount != null ? prev.amount + amount : prev.amount ?? amount;
+        if (prev.look !== (ing.look || '')) prev.look = '';
+      } else map.set(key, { name: ing.name, unit: ing.unit, word: ing.word, look: ing.look || '', amount });
     }
   }
-  return [...map.values()].map((x) => (x.amount != null ? `${fmtAmount(x.amount)}${x.unit && x.unit !== 'Stück' ? ` ${x.unit}` : ''} ${x.name}` : x.name));
+  return [...map.values()].map((x) => (x.amount == null ? x.name : [fmtNumber(round(x.amount)), x.look, unitOf(x, round(x.amount)), x.name].filter(Boolean).join(' ')));
 }

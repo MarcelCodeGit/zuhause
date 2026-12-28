@@ -1,15 +1,15 @@
 // „Angebote“: der REWE-Prospekt eures Marktes, sortiert nach euch. Erst eure Liste, dann Ideen zum Kochen, dann der Rest.
 // Laden und Auslesen macht der Hintergrund-Job (worker/src/prospekt.mjs).
 import { picture } from '../../art.js';
-import { fill, h, icon, openSheet, relTime, toast, todayISO } from '../../ui.js';
+import { fill, h, icon, openSheet, relTime, store, toast, todayISO } from '../../ui.js';
 import { CATEGORIES, CATEGORY_BY_ID, norm } from '../shopping/catalog.js';
 import { dateOf } from '../kitchen/common.js';
 import { switcher } from '../anschaffungen/anschaffungen.js';
 import { classify } from './waren.js';
-import { euro, matchList, offerBlocked } from './vorlieben.js';
-import { suggest } from './gerichte.js';
+import { euro, matchList, OBEN, offerBlocked } from './vorlieben.js';
+import { KURSE, suggest } from './gerichte.js';
 import { createStand, offerNote } from './stand.js';
-import { factsOf, openDish, openWeek, pic } from './gericht.js';
+import { bonusMark, factsOf, openDish, openWeek, pic } from './gericht.js';
 import { openDishes, openTaste } from './geschmack.js';
 
 const day = (iso) => dateOf(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -19,13 +19,19 @@ const lookOf = (o) => { let l = LOOK.get(o); if (!l) { l = classify(o.n, o.d || 
 const unit = (u) => (u ? `${u.replace(/(\d)[.](\d\d)$/, '$1,$2')} €`.replace(/ /g, '\u00a0') : ''); // bleibt in einer Zeile
 const small = (o) => [o.q, unit(o.u), o.d].filter(Boolean).join(' · ');
 const PAGE = 3; // so viele Ideen auf einmal
+const STEP = 6; // so viele rechnet die App je Woche, und so viele kommen mit „Mehr Gerichte“ dazu
 
 export default {
   async mount(root, ctx) {
     const s = createStand(ctx);
     let visible = true;
-    let which = null; // 'now' | 'next'
+    const weekKey = `zuhause:${ctx.household.id}:prospektwochen`;
+    let picked = new Set(store.get(weekKey, null) || ['now']); // Häkchen „Diese Woche“ und „Nächste Woche“
+    let kurs = 'h'; // v Vorspeise, h Hauptspeise, n Nachtisch
     let skip = [];
+    let shown6 = STEP; // Länge der Rangliste, wenn ein Häkchen gesetzt ist
+    const source = new WeakMap(); // Angebot → Prospekt
+    let two = false; // zählen gerade beide Prospekte?
     let query = '';
     let ideasFor = '';
     const ideasMemo = new Map();
@@ -68,8 +74,11 @@ export default {
     const add = (name, o) => { const r = s.addToList(name, offerNote(o)); toast(r.text, r.undo ? { actionLabel: 'Rückgängig', onAction: r.undo } : {}); };
     const price = (o) => h('span', { class: 'an-price' }, o.p != null ? h('strong', { text: euro(o.p) }) : h('small', { text: o.b ? 'Preis im Markt' : 'Preis im Prospekt' }), o.o ? h('s', { text: euro(o.o) }) : null, o.b ? h('small', { class: 'an-bonus', text: `${euro(o.b)} Bonus` }) : null);
 
-    function openOffer(o, leaflet, name) {
+    const isNext = (o) => source.get(o)?.valid_from > todayISO();
+    const later2 = (o) => (two && isNext(o) ? 'Nächste Woche · ' : '');
+    function openOffer(o, name) {
       const l = lookOf(o);
+      const leaflet = source.get(o);
       const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
       const link = leaflet.source_url && o.pg ? `${leaflet.source_url}page/${o.pg}` : leaflet.source_url;
       const sheet = openSheet({
@@ -82,63 +91,98 @@ export default {
     }
 
     // Zeile: Bild, Name, Kleingedrucktes, Preis, Plus
-    function offerRow(o, leaflet, { title, name, plus = true, more = 0 } = {}) {
+    function offerRow(o, { title, name, plus = true, more = 0 } = {}) {
       const l = lookOf(o);
       const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
       return h('div', { class: 'list-row an-row' },
-        h('button', { class: 'an-open', type: 'button', onclick: () => openOffer(o, leaflet, name) },
+        h('button', { class: 'an-open', type: 'button', onclick: () => openOffer(o, name) },
           picture('emoji', target, l.emoji),
-          h('span', { class: 'grow' }, h('span', { class: 'title', text: title || o.n }), h('span', { class: 'sub', text: !title || norm(title) === norm(o.n) ? small(o) : `${[o.n, o.q].filter(Boolean).join(' · ')}${more ? ` (und ${more} ${more === 1 ? 'weiteres' : 'weitere'})` : ''}` })), price(o)),
+          h('span', { class: 'grow' }, h('span', { class: 'title', text: title || o.n }), h('span', { class: 'sub', text: later2(o) + (!title || norm(title) === norm(o.n) ? small(o) : `${[o.n, o.q].filter(Boolean).join(' · ')}${more ? ` (und ${more} ${more === 1 ? 'weiteres' : 'weitere'})` : ''}`) })), price(o)),
         plus ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${target} auf die Liste`, onclick: () => add(target, o) }, icon('plus')) : null);
     }
 
-    function forYou(leaflet, offers) {
+    function forYou(offers) {
       const { open, often } = matchList(offers, s.items(), s.raw());
       if (!open.length && !often.length) return h('p', { class: 'hint an-none', text: 'Von eurer Einkaufsliste ist gerade nichts dabei.' });
-      const rows = (list, plus) => h('div', { class: 'list' }, list.map(({ item, offers: hits }) => offerRow(hits[0], leaflet, { title: item.name, name: item.name, plus, more: hits.length - 1 })));
+      const rows = (list, plus) => h('div', { class: 'list' }, list.map(({ item, offers: hits }) => offerRow(hits[0], { title: item.name, name: item.name, plus, more: hits.length - 1 })));
       return [
         open.length ? [h('h2', { class: 'section-title', text: 'Von eurer Liste im Angebot' }), rows(open, false)] : null,
         often.length ? [h('h2', { class: 'section-title', text: 'Kauft ihr öfter' }), rows(often.slice(0, 6), true)] : null];
     }
 
-    function dishes(leaflet, offers) {
+    // Häkchen: Was soll bei den Gerichten oben stehen? Gilt für euch beide, auch für die Nachricht am Samstag
+    function setTop(id, on) {
+      s.saveTaste((t) => ({ oben: on ? [...new Set([...t.oben, id])] : t.oben.filter((x) => x !== id) }));
+      skip = [];
+      shown6 = STEP;
+      draw();
+    }
+    const topTicks = (top) => h('div', { class: 'an-ticks', role: 'group', 'aria-label': 'Welche Gerichte sollen oben stehen?' }, h('p', { class: 'hint', text: 'Welche Gerichte sollen oben stehen?' }),
+      ...Object.entries(OBEN).map(([id, label]) => h('label', { class: 'an-tick' }, h('input', { type: 'checkbox', checked: top.includes(id), dataset: { k: id }, onchange: (e) => setTop(id, e.target.checked) }), h('span', { text: label }))));
+
+    // Beide Prospekte: jedes Gericht einmal, und zwar in der Woche, in der mehr davon im Angebot ist
+    function merge(lists, count, ranked) {
+      const best = new Map();
+      for (const r of lists.flatMap((l) => l.map((x, i) => ({ ...x, i }))).sort((x, y) => (ranked ? y.rank - x.rank : 0) || x.i - y.i)) if (!best.has(r.dish.id)) best.set(r.dish.id, r);
+      return [...best.values()].slice(0, count);
+    }
+
+    function dishes(leaflets) {
       const title = h('h2', { class: 'section-title', text: 'Das könnt ihr daraus kochen' });
       if (!s.tasteSet()) {
         return [title, h('div', { class: 'card an-ask' }, h('strong', { text: 'Erst euer Geschmack, dann die Vorschläge' }), h('p', { text: 'Ihr legt einmal fest, was auf den Tisch kommt. Alles andere schlägt die App nicht vor.' }),
           h('button', { class: 'btn', type: 'button', text: 'Festlegen', onclick: () => openTaste(s, { onSaved: refresh }) }))];
       }
-      const situation = s.context(leaflet);
+      const top = s.taste().oben;
+      const ranked = top.length > 0;
+      const ticks = [h('div', { class: 'segmented an-kurs', role: 'group', 'aria-label': 'Gang' }, Object.entries(KURSE).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(id === kurs), text: label, dataset: { k: `kurs-${id}` }, onclick: () => { kurs = id; skip = []; shown6 = STEP; draw(); } }))), topTicks(top)];
+      const places = new Map(leaflets.map((l) => [l, s.context(l)]));
       // Dieselbe Lage, dieselben Ideen: nur neu rechnen, wenn sich etwas geändert hat
-      const state = JSON.stringify([leaflet.id, leaflet.version, s.raw(), situation.pantry, situation.recent, situation.hackPlanned, s.c.recipes.all().map((r) => r.updated_at)]);
+      const state = JSON.stringify([leaflets.map((l) => [l.id, l.version, places.get(l).hackPlanned]), s.raw(), places.get(leaflets[0]).pantry, places.get(leaflets[0]).recent, s.c.recipes.all().map((r) => r.updated_at)]);
       if (state !== ideasFor) { ideasFor = state; ideasMemo.clear(); }
-      const pick = (not, count = 6) => { const k = `${count}|${not.join()}`; if (!ideasMemo.has(k)) ideasMemo.set(k, suggest({ ...situation, offers, skip: not, count })); return ideasMemo.get(k); };
-      let ideas = pick(skip);
-      if (!ideas.length && skip.length) { skip = []; ideas = pick(skip); }
-      if (!ideas.length) return [title, h('p', { class: 'hint an-none', text: 'Dazu passt gerade kein Gericht. Unter „⋯“ könnt ihr eure Vorlieben lockern.' })];
-      const card = ({ dish: d, used, have }) => h('button', { class: 'an-idea', type: 'button', onclick: () => openDish(s, d, { leaflet, offers, onTaste: refresh }) },
+      const pick = (l, not, count = STEP, even = null) => { const k = `${l.id}|${kurs}|${count}|${even}|${not.join()}`; if (!ideasMemo.has(k)) ideasMemo.set(k, suggest({ ...places.get(l), offers: s.offers(l), skip: not, count, even, kurs }).map((r) => ({ ...r, leaflet: l }))); return ideasMemo.get(k); };
+      const count = ranked ? shown6 : STEP;
+      const find = () => merge(leaflets.map((l) => pick(l, skip, count)), count, ranked);
+      let ideas = find();
+      if (!ideas.length && skip.length) { skip = []; ideas = find(); }
+      if (!ideas.length) return [title, ticks, h('p', { class: 'hint an-none', text: top.includes('beides') ? `Gerade gibt es ${kurs === 'h' ? 'kein passendes Gericht' : kurs === 'v' ? 'keine passende Vorspeise' : 'keinen passenden Nachtisch'} mit Rabatt und Bonus zugleich. Ohne das Häkchen seht ihr wieder alle.` : 'Dazu passt gerade kein Gericht. Unter „⋯“ könnt ihr eure Vorlieben lockern.' })];
+      const none = ranked && !ideas[0].rank ? h('p', { class: 'hint an-none', text: `Gerade gibt es für kein passendes Gericht ${top.includes('bonus') ? 'einen Bonus' : 'ein Angebot'}. Hier die Ideen ohne.` }) : null;
+      const why = ({ deals, bonuses }) => (deals || bonuses ? h('span', { class: 'an-why' }, [deals ? `${deals} im Angebot` : null, bonuses ? `${bonuses} mit Bonus` : null].filter(Boolean).join(', '), bonuses ? bonusMark() : null) : null);
+      const card = (r) => { const { dish: d, used, have, leaflet } = r; return h('button', { class: 'an-idea', type: 'button', onclick: () => openDish(s, d, { leaflet, offers: s.offers(leaflet), onTaste: refresh }) },
         h('span', { class: 'emoji', text: pic(d) }),
-        h('span', { class: 'grow' }, h('span', { class: 'title', text: d.title }), h('span', { class: 'sub', text: factsOf(d) }),
-          h('span', { class: 'an-tags' }, used.filter((u) => u.ingredient.main).concat(used.filter((u) => !u.ingredient.main)).slice(0, 3).map((u) => h('span', { class: 'pill deal', text: `${u.ingredient.name}${u.offer.p != null ? ` ${euro(u.offer.p)}` : ''}` })),
-            have.slice(0, 2).map((x) => h('span', { class: 'pill ok', text: `${x.item.name} da` })))));
-      const all = h('div', { class: 'an-ideas' }, ideas.slice(0, PAGE).map(card));
-      const rest = ideas.slice(PAGE);
+        h('span', { class: 'grow' }, h('span', { class: 'title', text: d.title }), h('span', { class: 'sub', text: [two ? (leaflet.valid_from > todayISO() ? 'Nächste Woche' : 'Diese Woche') : '', factsOf(d)].filter(Boolean).join(' · ') }), why(r),
+          h('span', { class: 'an-tags' }, [...used].sort((x, y) => (ranked && !top.includes('rabatt') ? Boolean(y.offer.b) - Boolean(x.offer.b) : 0) || Boolean(y.ingredient.main) - Boolean(x.ingredient.main)).slice(0, ranked ? 6 : 3).map((u) => h('span', { class: 'pill deal' }, `${u.ingredient.name}${u.offer.p != null ? ` ${euro(u.offer.p)}` : ''}`, u.offer.b ? bonusMark() : null)),
+            have.slice(0, 2).map((x) => h('span', { class: 'pill ok', text: `${x.item.name} da` }))))); };
+      const first = ranked ? ideas.length : PAGE;
+      const all = h('div', { class: 'an-ideas' }, ideas.slice(0, first).map(card));
+      const rest = ideas.slice(first);
       const moreBtn = rest.length ? h('button', { class: 'chip-btn', type: 'button', onclick: () => { all.append(...rest.map(card)); moreBtn.remove(); } }, icon('down'), `${rest.length} weitere`) : null;
-      return [title, all, h('div', { class: 'chip-row an-acts' }, moreBtn,
-        h('button', { class: 'chip-btn', type: 'button', onclick: () => { skip = [...skip, ...ideas.map((r) => r.dish.id)]; draw(); } }, icon('shuffle'), 'Andere Ideen'),
-        h('button', { class: 'chip-btn', type: 'button', onclick: () => openWeek(s, ideas.map((r) => r.dish), leaflet, (not) => pick([...skip, ...not], 1)[0]?.dish) }, icon('calendar'), 'Woche füllen'))];
+      const other = ranked
+        ? (ideas.length === count ? h('button', { class: 'chip-btn', type: 'button', onclick: () => { shown6 += STEP; draw(); } }, icon('down'), 'Mehr Gerichte') : null)
+        : h('button', { class: 'chip-btn', type: 'button', onclick: () => { skip = [...skip, ...ideas.map((r) => r.dish.id)]; draw(); } }, icon('shuffle'), 'Andere Ideen');
+      // Woche füllen: in der bunten Auswahl genau diese Ideen, mit Häkchen die besten samt Hackfleisch-Regel
+      const fillWeek = () => {
+        const taken = [];
+        openWeek(s, leaflets.map((l) => {
+          const list = (two || ranked ? pick(l, [...skip, ...taken], STEP, ranked ? true : null) : ideas).map((r) => r.dish);
+          taken.push(...list.map((d) => d.id));
+          return { leaflet: l, picks: list, more: (not) => pick(l, [...skip, ...not], 1)[0]?.dish };
+        }));
+      };
+      return [title, ticks, none, all, h('div', { class: 'chip-row an-acts' }, moreBtn, other, kurs === 'h' ? h('button', { class: 'chip-btn', type: 'button', onclick: fillWeek }, icon('calendar'), two ? 'Beide Wochen füllen' : 'Woche füllen') : null)];
     }
 
     const allBox = h('div', { class: 'an-all' });
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Alle Angebote durchsuchen', 'aria-label': 'Angebote durchsuchen', oninput: () => { query = search.value; drawAll(); } });
-    let shown = { leaflet: null, offers: [] };
+    let shown = [];
     function drawAll() {
-      const { leaflet, offers } = shown;
-      if (!leaflet) return;
+      const offers = shown;
+      if (!offers.length) return;
       const taste = s.taste();
       const w = norm(query);
       if (w) {
         const hits = offers.filter((o) => norm(`${o.n} ${o.d || ''} ${o.names.join(' ')}`).includes(w));
-        fill(allBox, hits.length ? h('div', { class: 'list' }, hits.slice(0, 60).map((o) => offerRow(o, leaflet))) : h('p', { class: 'hint an-none', text: `„${query.trim()}“ ist nicht im Prospekt.` }));
+        fill(allBox, hits.length ? h('div', { class: 'list' }, hits.slice(0, 60).map((o) => offerRow(o))) : h('p', { class: 'hint an-none', text: `„${query.trim()}“ ist nicht im Prospekt.` }));
         return;
       }
       const groups = new Map();
@@ -150,7 +194,7 @@ export default {
         const el = h('details', { class: 'an-group', open: openCats.has(c.id) },
           h('summary', {}, h('span', { class: 'emoji', text: c.emoji }), h('span', { class: 'grow', text: c.name }), h('span', { class: 'an-n', text: String(good.length) })));
         const inner = h('div', { class: 'list' });
-        const fillIn = () => { if (inner.childElementCount) return; inner.append(...good.map((o) => offerRow(o, leaflet))); if (hidden) inner.append(h('button', { class: 'list-row an-hidden', type: 'button', text: `${hidden} weitere, die ihr nicht esst`, onclick: () => { showAll.add(c.id); drawAll(); } })); };
+        const fillIn = () => { if (inner.childElementCount) return; inner.append(...good.map((o) => offerRow(o))); if (hidden) inner.append(h('button', { class: 'list-row an-hidden', type: 'button', text: `${hidden} weitere, die ihr nicht esst`, onclick: () => { showAll.add(c.id); drawAll(); } })); };
         if (openCats.has(c.id)) fillIn();
         el.append(inner);
         el.addEventListener('toggle', () => { if (el.open) { openCats.add(c.id); fillIn(); } else openCats.delete(c.id); });
@@ -167,27 +211,47 @@ export default {
           h('button', { class: 'btn', type: 'button', text: 'Markt eintragen', onclick: openMarket })));
         return;
       }
-      const { now, next } = s.leaflets();
-      const tab = which === 'next' && next ? 'next' : which === 'now' && now ? 'now' : now ? 'now' : 'next';
-      const leaflet = tab === 'now' ? now : next;
-      const foot = h('p', { class: 'hint an-foot', text: `Preise aus dem Prospekt, ohne Gewähr.${status?.checked_at ? ` Zuletzt nachgesehen ${relTime(status.checked_at).replace(/\.$/, '')}.` : ''}` });
-      if (!leaflet) {
-        shown = { leaflet: null, offers: [] };
+      const have = s.leaflets();
+      const foot = h('p', { class: 'hint an-foot', text: `Preise aus dem Prospekt von ${s.marketName()}, ohne Gewähr.${status?.checked_at ? ` Zuletzt nachgesehen ${relTime(status.checked_at).replace(/\.$/, '')}.` : ''}` });
+      if (!have.now && !have.next) {
+        shown = [];
         const message = status?.market === s.market() && status.message ? status.message : 'Der Prospekt ist unterwegs.';
         fill(body, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🏷️' }), h('strong', { text: message }),
           h('span', { text: 'Die App sieht alle 3 Stunden nach. Neue Prospekte erscheinen samstags.' })),
         h('button', { class: 'btn secondary block', type: 'button', text: 'Marktnummer prüfen', onclick: openMarket }), foot);
         return;
       }
-      const offers = s.offers(leaflet);
-      shown = { leaflet, offers };
-      const tabs = now && next ? h('div', { class: 'segmented an-weeks' }, [['now', 'Diese Woche'], ['next', 'Nächste Woche']].map(([id, l]) => h('button', { type: 'button', 'aria-pressed': String(id === tab), text: l, onclick: () => { which = id; skip = []; draw(); } }))) : null;
-      const head = h('div', { class: 'an-head' },
-        h('span', { class: 'grow' }, h('strong', { text: `${leaflet.valid_from > todayISO() ? 'Ab' : 'Bis'} ${leaflet.valid_from > todayISO() ? `Montag, ${day(leaflet.valid_from)}` : `Samstag, ${day(leaflet.valid_to)}`}` }), h('span', { text: offers.length ? `${offers.length} Angebote bei ${s.marketName()}` : 'Angebote nicht lesbar' })),
-        leaflet.source_url ? h('a', { class: 'chip-btn', href: leaflet.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Prospekt', icon('external')) : null);
+      let ids = ['now', 'next'].filter((id) => have[id] && picked.has(id));
+      if (!ids.length) ids = [have.now ? 'now' : 'next']; // gewählter Prospekt ist noch nicht da oder schon vorbei
+      const leaflets = ids.map((id) => have[id]);
+      two = leaflets.length > 1;
+      const offers = leaflets.flatMap((l) => { const list = s.offers(l); for (const o of list) source.set(o, l); return list; });
+      shown = offers;
+      const setWeek = (id, on) => {
+        const want = new Set(ids);
+        if (on) want.add(id); else want.delete(id);
+        if (!want.size) { const other = id === 'now' ? 'next' : 'now'; if (have[other]) want.add(other); else { toast('Mindestens ein Prospekt muss gewählt sein.'); draw(); return; } }
+        // Was gerade nicht da ist, bleibt gemerkt: „Nächste Woche“ gilt am Samstag wieder
+        picked = new Set([...want, ...['now', 'next'].filter((x) => !have[x] && picked.has(x))]);
+        store.set(weekKey, [...picked]);
+        skip = [];
+        shown6 = STEP;
+        draw();
+      };
+      const week = (id, label) => {
+        const l = have[id];
+        const n = l ? s.offers(l).length : 0;
+        const when = l ? `${l.valid_from > todayISO() ? `Ab Montag, ${day(l.valid_from)}` : `Bis Samstag, ${day(l.valid_to)}`} · ${n ? `${n} Angebote` : 'nicht lesbar'}` : id === 'next' ? 'Kommt am Samstag' : 'Ist vorbei';
+        return h('div', { class: `list-row an-week${l ? '' : ' off'}` },
+          h('label', { class: 'an-pick' }, h('input', { type: 'checkbox', checked: ids.includes(id), disabled: !l, dataset: { k: id }, onchange: (e) => setWeek(id, e.target.checked) }), h('span', { class: 'grow' }, h('strong', { text: label }), h('small', { text: when }))),
+          l?.source_url ? h('a', { class: 'chip-btn', href: l.source_url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Prospekt ${label.toLowerCase()} ansehen` }, 'Prospekt', icon('external')) : null);
+      };
+      const head = h('div', { class: 'list an-weeks', role: 'group', 'aria-label': 'Welcher Prospekt zählt?' }, week('now', 'Diese Woche'), week('next', 'Nächste Woche'));
       const warn = status?.state === 'error' && status.message ? h('p', { class: 'hint an-none', text: status.message }) : null;
-      fill(body, tabs, head, warn, offers.length ? [forYou(leaflet, offers), dishes(leaflet, offers), h('h2', { class: 'section-title', text: 'Alle Angebote' }), search, allBox] : null, foot);
+      const focus = body.contains(document.activeElement) ? document.activeElement.dataset.k : '';
+      fill(body, head, warn, offers.length ? [forYou(offers), dishes(leaflets), h('h2', { class: 'section-title', text: 'Alle Angebote' }), search, allBox] : null, foot);
       drawAll();
+      if (focus) body.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
     }
 
     let queued = false;
@@ -201,7 +265,7 @@ export default {
       show(params) {
         visible = true;
         const w = params?.get?.('woche');
-        if (w === 'neu') which = 'next';
+        if (w === 'neu') picked = new Set(['next']); // aus der Nachricht am Samstag, ohne die Häkchen zu ändern
         if (params?.get?.('gerichte')) setTimeout(() => (s.tasteSet() ? openDishes(s, { onSaved: refresh }) : openTaste(s, { onSaved: refresh })), 50);
         if (params?.toString?.()) window.history.replaceState(null, '', '#/angebote');
         draw();

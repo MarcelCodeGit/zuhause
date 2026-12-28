@@ -246,10 +246,10 @@ export default {
       if (e.type === 'shop') {
         const list = currentList();
         if (!list) throw new Error('Bitte zuerst eine Einkaufsliste anlegen.');
-        const { resolveItem } = await import('../shopping/catalog.js');
+        const { resolveEntry } = await import('../shopping/catalog.js');
         await ctx.collectionReady('catalog_overrides');
         const ov = new Map(ctx.collection('catalog_overrides').all().map((o) => [o.key, o]));
-        const r = resolveItem(e.title, ov);
+        const r = resolveEntry({ name: e.title, spec: e.spec }, ov);
         const ex = c.shopping_items.all().find((i) => i.list_id === list.id && norm(i.name) === norm(e.title));
         if (ex) c.shopping_items.patch(ex.id, { checked: false, deleted: false, added_by: me, updated_by: me, spec: e.spec || (ex.checked || ex.deleted ? '' : ex.spec || '') });
         else c.shopping_items.insert({ list_id: list.id, name: e.title.slice(0, 60), emoji: r.emoji || '', category: r.category || 'sonstiges', spec: (e.spec || '').slice(0, 60), checked: false, deleted: false, buy_count: 0, added_by: me, updated_by: me });

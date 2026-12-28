@@ -540,30 +540,30 @@ function demoSeed() {
 }
 
 // Küche im Demo-Modus: ein paar Rezepte, ein Wochenplan, Vorrat und eine eigene Vorlage
-// Zwei erfundene Prospekte: diese und nächste Woche (Name | Menge | Preis | alter Preis | Grundpreis | Kleingedrucktes)
+// Zwei erfundene Prospekte: diese und nächste Woche (Name | Menge | Preis | alter Preis | Grundpreis | Kleingedrucktes | Bonus)
 function demoLeaflets(hid, iso) {
-  const read = (text) => text.trim().split('\n').map((l, i) => { const [n, q, p, o, u, d] = l.split('|'); return { n, q, p: Number(p), pg: 1 + Math.floor(i / 6), ...(o ? { o: Number(o) } : {}), ...(u ? { u } : {}), ...(d ? { d } : {}) }; });
+  const read = (text) => text.trim().split('\n').map((l, i) => { const [n, q, p, o, u, d, b] = l.split('|'); return { n, q, ...(p ? { p: Number(p) } : {}), ...(b ? { b: Number(b) } : {}), pg: 1 + Math.floor(i / 6), ...(o ? { o: Number(o) } : {}), ...(u ? { u } : {}), ...(d ? { d } : {}) }; });
   const now = read(`
 Rinderhackfleisch|je 500-g-Pckg.|4.99|6.49|1 kg = 9.98|
 Bella Mozzarella|je 125-g-Pckg.|0.79|1.19|1 kg = 6.32|
 Rispentomaten|je 500-g-Schale|1.29||1 kg = 2.58|Herkunft: Spanien
 Rote Paprika|je 500-g-Netz|1.79||1 kg = 3.58|Herkunft: Spanien
-Hofgut Spaghetti oder Penne|je 500-g-Pckg.|0.79|1.39|1 kg = 1.58|versch. Sorten
-Casa Kidneybohnen|je 400-g-Dose|0.69||1 kg = 2.76|
-Goldmais|je 300-g-Dose|0.89||1 kg = 2.97|
+Hofgut Spaghetti oder Penne|je 500-g-Pckg.|0.79|1.39|1 kg = 1.58|versch. Sorten|0.1
+Casa Kidneybohnen|je 400-g-Dose|0.69||1 kg = 2.76||0.1
+Goldmais|je 300-g-Dose|0.89||1 kg = 2.97||0.1
 Weiche Wraps|je 6-St.-Pckg.|1.49|||
 Avocado|je St.|0.89|||Herkunft: Peru
 Serrano Schinken|je 100-g-Pckg.|1.99|2.79|1 kg = 19.90|luftgetrocknet
-Mailänder Salami|je 100-g-Pckg.|1.49||1 kg = 14.90|
+Mailänder Salami|je 100-g-Pckg.|1.49||1 kg = 14.90||0.1
 Hähnchenbrustfilet|je 400-g-Pckg.|5.49||1 kg = 13.73|
 Lachsfilet|je 250-g-Pckg.|5.99||1 kg = 23.96|tiefgefroren
 Schweineschnitzel|je 100 g|0.99|||
-Hirtenkäse|je 200-g-Pckg.|1.59||1 kg = 7.95|
+Hirtenkäse|je 200-g-Pckg.|1.59||1 kg = 7.95||0.2
 Seetal Joghurt natur|je 500-g-Becher|0.89||1 kg = 1.78|
 Weidemilch 3,8%|je 1-l-Pckg.|1.09|||
 Alpenbutter|je 250-g-Pckg.|1.69|2.19|1 kg = 6.76|
 Röstwerk Caffè Crema|je 1-kg-Btl.|9.99|14.99||ganze Bohnen
-Vollmilchschokolade|je 100-g-Tafel|0.89||1 kg = 8.90|versch. Sorten
+Vollmilchschokolade|je 100-g-Tafel|0.89||1 kg = 8.90|versch. Sorten|0.1
 Color Waschmittel|je 40-WL-Pckg.|6.99||1 WL = 0.17|
 Toilettenpapier|je 8 Rollen|2.95|||3-lagig
 Zucchini|je 1 kg|1.99|||Herkunft: Italien
@@ -571,17 +571,17 @@ Festkochende Kartoffeln|je 2-kg-Netz|2.49||1 kg = 1.25|
 `);
   const next = read(`
 Bananen|je 1 kg|1.19|||Herkunft: Ecuador
-Mini Kirschtomaten|je 250-g-Schale|1.11||1 kg = 4.44|
+Mini Kirschtomaten|je 250-g-Schale|||||0.1
 Blumenkohl|je St.|1.79|||Herkunft: Italien
 Champignons|je 400-g-Schale|1.79||1 kg = 4.48|
 Spinat|je 250-g-Btl.|1.49||1 kg = 5.96|
 Rinderhackfleisch|je 400-g-Pckg.|4.79||1 kg = 11.98|
 Parmaschinken|je 80-g-Pckg.|2.49|3.29|1 kg = 31.13|
-Gnocchi|je 500-g-Pckg.|1.19||1 kg = 2.38|
+Gnocchi|je 500-g-Pckg.|1.19||1 kg = 2.38||0.2
 Ricotta|je 250-g-Becher|1.29||1 kg = 5.16|
-Grana Padano|je 200-g-Stück|3.49|4.99|1 kg = 17.45|
+Grana Padano|je 200-g-Stück|3.49|4.99|1 kg = 17.45||0.5
 Bio Eier|je 10-St.-Pckg.|2.79|||
-Käse-Tortellini|je 500-g-Pckg.|1.99||1 kg = 3.98|
+Käse-Tortellini|je 500-g-Pckg.|1.99||1 kg = 3.98||0.3
 Schmand|je 200-g-Becher|0.69||1 kg = 3.45|
 Putengeschnetzeltes|je 400-g-Pckg.|4.99||1 kg = 12.48|
 Fischstäbchen|je 450-g-Pckg.|3.29||1 kg = 7.31|tiefgefroren

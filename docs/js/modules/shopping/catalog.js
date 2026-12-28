@@ -1,5 +1,6 @@
 // Artikel-Katalog: Bild (Emoji), Abteilung im Laden und Suchbegriffe.
 // Eigene Artikel merkt sich die App automatisch (Tabelle catalog_overrides).
+import { splitAmount } from './mengen.js';
 
 export const CATEGORIES = [
   { id: 'obst-gemuese', name: 'Obst & Gemüse', emoji: '🥦' },
@@ -829,7 +830,8 @@ Limettensaft|🍋|ba
 Gewürze|🧂|ba|Gewürzmischung
 # Süßes & Snacks
 Schokolade|🍫|su|Zartbitterschokolade,Vollmilchschokolade,Milka,Ritter Sport,Tafel Schokolade
-Kekse|🍪|su|Plätzchen,Cookies,Butterkekse,Leibniz,Schokokekse,Oreo,Prinzenrolle,Doppelkekse
+Kekse|🍪|su|Plätzchen,Cookies,Schokokekse,Oreo,Prinzenrolle,Doppelkekse
+Butterkekse|🍪|su|Butterkeks,Leibniz,Leibniz Butterkeks
 Gummibärchen|🍬|su|Fruchtgummi,Haribo,Goldbären
 Chips|🥔|su|Kartoffelchips,Paprikachips,Pringles,Crunchips
 Salzstangen|🥨|su|Salzstangerl,Salzstängel
@@ -1189,7 +1191,7 @@ Einstreu|🐹|ti|Kleintierstreu,Hobelspäne
 # Tiefkühl
 Pizza|🍕|tk|Tiefkühlpizza
 Pommes|🍟|tk|Pommes frites
-Eis|🍨|tk|Eiscreme,Speiseeis
+Eis|🍨|tk|Eiscreme,Speiseeis,Vanilleeis,Schokoeis,Erdbeereis
 TK-Gemüse|🥦|tk|Gemüsemischung
 TK-Beeren|🫐|tk|Tiefkühlbeeren,Beerenmischung
 Fischstäbchen|🐟|tk
@@ -1302,29 +1304,11 @@ const SUFFIX_LIST = [
   ...SUFFIXES.map(([suffix, cat, emoji]) => ({ suffix, category: C[cat], emoji })),
 ].sort((a, b) => b.suffix.length - a.suffix.length);
 
-// ---------- Eingabe zerlegen: "2 l Milch", "Milch 2l", "Milch, laktosefrei" ----------
-const UNIT = '(?:x|×|stk\\.?|stück|st\\.?|g|gr|kg|ml|cl|dl|l|liter|pck\\.?|pkg\\.?|pkt\\.?|pack|packung(?:en)?|päckchen|dosen?|flaschen?|glas|gläser|becher|bund|beutel|tüten?|kisten?|kasten|rollen?|tafeln?|netz|schalen?'
-  // Rezept-Einheiten
-  + '|kilo(?:gramm)?|gramm|milliliter|el|tl|essl\\.?|teel\\.?|esslöffel|teelöffel|prisen?|msp\\.?|messerspitzen?|zehen?|scheiben?|stangen?|stiele?|zweige?|köpfe?|kopf|knollen?|handvoll|tassen?|würfel|blätter|blatt|tropfen|schuss|spritzer)';
-// Mengen: 2 · 2,5 · 1/2 · ½ · 1 ½ · 2-3 · ca. 200
-const QTY = '(?:ca\\.?\\s*)?(?:\\d+\\s*/\\s*\\d+|\\d+\\s*[½¼¾⅓⅔]|[½¼¾⅓⅔]|\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?)';
-const LEAD = new RegExp(`^(${QTY}\\s*${UNIT}?)\\s+(.+)$`, 'i');
-const TRAIL = new RegExp(`^(.+?)\\s+(${QTY}\\s*${UNIT}?)$`, 'i');
-
+// ---------- Eingabe zerlegen: "eine Dose Mais" → Mais · 1 Dose, "1/2 Gurke" → Gurke · 0,5 ----------
+const inCatalog = (name) => { const k = norm(name); return BY_KEY.has(k) || BY_ALIAS.has(k); };
 export function parseEntry(text) {
-  let name = String(text || '').trim().replace(/\s+/g, ' ');
-  let spec = '';
-  const comma = name.indexOf(',');
-  if (comma > 0) {
-    spec = name.slice(comma + 1).trim();
-    name = name.slice(0, comma).trim();
-  }
-  let m = name.match(LEAD);
-  if (m && !/^\d/.test(m[2])) { spec = [m[1], spec].filter(Boolean).join(', '); name = m[2]; } else {
-    m = name.match(TRAIL);
-    if (m) { spec = [m[2], spec].filter(Boolean).join(', '); name = m[1]; }
-  }
-  return { name: capitalize(name.slice(0, 60)), spec: spec.slice(0, 60) };
+  const { name, spec } = splitAmount(text, inCatalog);
+  return { name: capitalize(name.slice(0, 60).trim()), spec: spec.slice(0, 60).trim() };
 }
 
 export function capitalize(s) {
@@ -1370,6 +1354,14 @@ export function resolveItem(name, overrides = new Map()) {
     if (hit) return guess(hit);
   }
   return { name, emoji: CATEGORY_BY_ID.sonstiges.emoji, category: 'sonstiges', known: false };
+}
+
+// Aus der Dose oder dem Glas steht Gemüse bei den Konserven („Mais · 1 Dose“), nicht in der Gemüseabteilung
+export const shelfOf = (category, spec) => (category === 'obst-gemuese' && /(?:^|\s)(?:dosen?|döschen|glas|gläser|gläschen)(?![a-zäöüß])/i.test(spec || '') ? 'konserven' : category);
+// Artikel samt Menge einordnen. Eigene Zuordnungen gehen vor
+export function resolveEntry({ name, spec }, overrides = new Map()) {
+  const item = resolveItem(name, overrides);
+  return overrides.has(norm(name)) ? item : { ...item, category: shelfOf(item.category, spec) };
 }
 
 // ---------- Vorschläge beim Tippen ----------

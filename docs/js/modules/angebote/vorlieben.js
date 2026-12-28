@@ -13,8 +13,10 @@ export const SORTEN = {
 // Wie oft Hackgerichte in einer Wochenauswahl: [mindestens, höchstens]
 export const HACK = { selten: [0, 1], mittel: [1, 2], oft: [2, 3] };
 export const HACK_TEXT = { selten: 'Selten', mittel: '1–2 Mal', oft: '2–3 Mal' };
+// Häkchen bei den Gerichten: Was soll oben stehen? Nichts gewählt = bunte Mischung nach Geschmack, Vorrat und Angebot
+export const OBEN = { rabatt: 'Viel Rabatt', bonus: 'Viel REWE Bonus', beides: 'Rabatt und Bonus zugleich' };
 // fleisch: null = noch nichts gewählt (alles erlaubt), [] = ohne Fleisch und Fisch
-export const LEER = { fleisch: null, hack: 'mittel', nicht: [], text: '', kueche: [], zeit: 45, ziele: [], nie: [], gern: [] };
+export const LEER = { fleisch: null, hack: 'mittel', nicht: [], text: '', kueche: [], zeit: 45, ziele: [], nie: [], gern: [], oben: [] };
 
 // ---------- Was steckt in einer Zutat? (für „Das essen wir nicht“ und Allergien) ----------
 const TIER = Object.keys(SORTEN);
@@ -49,13 +51,13 @@ const MERKMALE = [
   ['huelsen', 'Linsen & Bohnen', /linsen|bohne|kichererbse|hummus|falafel|edamame/],
   ['oliven', 'Oliven', /oliven(?!ol)|tapenade/],
   ['kaese', 'Käse', /kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|gorgonzola|camembert|raclette|burrata/],
-  ['ei', 'Eier', /\bei(er)?\b|mayonnaise|remoulade|spatzle|pfannkuchen|maultasche/],
-  ['milch', 'Milch & Laktose', /(?<!kokos|hafer|mandel|soja|reis|butter)milch(?!reis)|buttermilch|milchreis|sahne|butter(?!nut)(?<!erdnussbutter)|joghurt|quark|schmand|creme fraiche|skyr|kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|camembert|raclette|tzatziki|pesto|burrata|remoulade/],
-  ['gluten', 'Gluten', /nudel(?!n? aus)|spaghetti|penne|rigatoni|fusilli|farfalle|tagliatelle|linguine|makkaroni|bucatini|lasagne|tortell|gnocchi|spatzle|maultasche|schupfnudel|couscous|bulgur|brot|brotchen|toast|baguette|wraps|buns|mehl|teig|semmel|knodel|ramen|backfisch|fischstabchen|falafel|sojasauce|dunkles|croutons|zwieback/],
-  ['nuss', 'Nüsse', /(?<!muskat)nuss(?!butter)|mandel|cashew|pistazie|pesto|marzipan/],
+  ['ei', 'Eier', /\bei(er)?\b|mayonnaise|remoulade|aioli|spatzle|pfannkuchen|maultasche|loffelbiskuit|cantuccini|amarettini|eierlikor/],
+  ['milch', 'Milch & Laktose', /(?<!kokos|hafer|mandel|soja|reis|butter)milch(?!reis)|buttermilch|milchreis|sahne|butter(?!nut)(?<!erdnussbutter)|joghurt|quark|schmand|creme fraiche|skyr|kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|camembert|raclette|tzatziki|pesto|burrata|remoulade|manchego|gorgonzola|\beis\b|vanilleeis|vanillesosse|schokolade|schokotropfen|nougat|\bkekse\b|spekulatius/],
+  ['gluten', 'Gluten', /nudel(?!n? aus)|spaghetti|penne|rigatoni|fusilli|farfalle|tagliatelle|linguine|makkaroni|bucatini|lasagne|tortell|gnocchi|spatzle|maultasche|schupfnudel|couscous|bulgur|brot|brotchen|toast|baguette|wraps|buns|mehl|teig|semmel|knodel|ramen|backfisch|fischstabchen|falafel|sojasauce|dunkles|croutons|zwieback|ciabatta|griess|haferflocken|musli|granola|cracker|pumpernickel|laugen|naan|kekse|loffelbiskuit|cantuccini|amarettini|spekulatius|\bmiso/],
+  ['nuss', 'Nüsse', /(?<!muskat)nuss(?!butter)|mandel|cashew|pistazie|pesto|marzipan|nougat|cantuccini|amarettini|spekulatius|granola/],
   ['erdnuss', 'Erdnüsse', /erdnuss|sate/],
   ['soja', 'Soja', /soja|tofu|edamame|miso|teriyaki|worcester/],
-  ['sesam', 'Sesam', /sesam|tahini|hummus|falafel|burger buns/],
+  ['sesam', 'Sesam', /sesam|tahini|hummus|falafel|burger buns|za atar/],
   ['sellerie', 'Sellerie', /sellerie|suppengrun|bruhe|fond$/],
   ['senf', 'Senf', /senf|mayonnaise|remoulade/],
   ['kokos', 'Kokos', /kokos/],
@@ -85,7 +87,7 @@ export function readTaste(raw) {
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   return {
     ...p, fleisch: Array.isArray(p.fleisch) ? list(p.fleisch).filter((x) => SORTEN[x]) : null, hack: HACK[p.hack] ? p.hack : 'mittel',
-    nicht: list(p.nicht), kueche: list(p.kueche), ziele: list(p.ziele), nie: list(p.nie), gern: list(p.gern), text: String(p.text || ''), zeit: Number(p.zeit) || LEER.zeit,
+    nicht: list(p.nicht), kueche: list(p.kueche), ziele: list(p.ziele), nie: list(p.nie), gern: list(p.gern), oben: list(p.oben).filter((x) => OBEN[x]), text: String(p.text || ''), zeit: Number(p.zeit) || LEER.zeit,
   };
 }
 export const tasteIsSet = (raw) => Boolean(raw && typeof raw === 'object' && raw.fertig);

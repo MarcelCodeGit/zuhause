@@ -1,6 +1,7 @@
 // Eingabezeile auf „Heute“: ein Satz → Einkauf, Sport, Kosten, Termin, Frage oder Schritte.
 // Feste Regeln, kein KI-Dienst: läuft offline und kostet nichts. Rein, ohne Oberfläche.
 import { parseEntry } from '../shopping/catalog.js';
+import { joinNotes } from '../shopping/mengen.js';
 
 const SPORT = [
   ['laufen', /\b(laufen|gelaufen|joggen|gejoggt|lauf)\b/i], ['fussball', /\b(fu(ß|ss)ball|kicken|gekickt)(?!\w)/i],
@@ -78,7 +79,9 @@ function one(seg, today) {
 }
 
 export function parseQuick(text, today) {
-  const segs = String(text || '').split(/\n|;|,(?!\d)|\s\+\s/).flatMap((s) => {
+  // „1.5 l“ ist eine Menge, kein 1. Mai. „400 g Mais, aus der Dose“ bleibt zusammen
+  const lines = String(text || '').replace(/(\d)\.(\d+)(?=\s*(?:l|liter|kg|g|ml|cl)\b)/gi, '$1,$2').split(/\n|;|\s\+\s/);
+  const segs = lines.flatMap((l) => joinNotes(l.split(/,(?!\d)/).map((p) => p.trim()).filter(Boolean))).flatMap((s) => {
     const r = one(s, today);
     return r?.type === 'shop' && /\s+und\s+/i.test(s) ? s.split(/\s+und\s+/i) : [s];
   });

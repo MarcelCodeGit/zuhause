@@ -338,9 +338,14 @@ input.switch:checked { background: var(--ink); }
 .bc-actions .btn { margin-left: auto; } .bc-actions .chip-btn { display: inline-flex; align-items: center; gap: 6px; } .bc-actions .chip-btn .icon svg { width: 17px; height: 17px; display: block; }
 
 /* ---------- Angebote ---------- */
-.an-weeks { margin-bottom: 14px; }
-.an-head { display: flex; align-items: center; gap: 12px; margin: 0 4px 4px; } .an-head .grow { display: grid; gap: 1px; min-width: 0; } .an-head strong { font-size: 19px; font-weight: 500; letter-spacing: -.025em; } .an-head span span { font-size: 14px; color: var(--ink-2); }
-.an-head .chip-btn { flex: none; text-decoration: none; background: var(--surface); } .an-head .chip-btn .icon { width: 16px; height: 16px; color: var(--ink-2); }
+.an-weeks { margin-bottom: 4px; } .an-week { padding: 0 12px 0 0; gap: 8px; min-height: 60px; } .an-week .chip-btn { flex: none; text-decoration: none; min-height: 40px; padding: 0 12px; font-size: 14.5px; } .an-week .chip-btn .icon { width: 16px; height: 16px; color: var(--ink-2); }
+.an-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0 8px 18px; cursor: pointer; } .an-pick .grow { display: grid; gap: 1px; min-width: 0; } .an-pick strong { font-size: 17px; font-weight: 500; letter-spacing: -.02em; } .an-pick small { font-size: 13.5px; color: var(--ink-2); line-height: 1.3; } .an-week.off .an-pick { cursor: default; } .an-week.off strong { color: var(--ink-2); font-weight: 400; }
+.an-pick input, .an-tick input { flex: none; width: 22px; height: 22px; margin: 0; }
+.segmented.an-kurs { flex-wrap: nowrap; margin-bottom: 16px; } .segmented.an-kurs button { flex: 1 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.an-ticks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .an-ticks .hint { flex-basis: 100%; margin: 0 4px 2px; }
+.an-tick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; font-weight: 500; cursor: pointer; }
+.an-why { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14px; font-weight: 500; }
+.an-b { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700; line-height: 1; } .pill .an-b { width: 16px; height: 16px; margin: 0 -4px 0 1px; font-size: 10px; }
 .angebote > .section-title { margin: 26px 4px 10px; }
 .an-none { margin: 14px 4px 0; }
 .an-row { padding-right: 8px; gap: 4px; } .an-row > .icon-btn { flex: none; background: var(--surface-2); width: 40px; height: 40px; } .an-row > .icon-btn .icon { width: 18px; height: 18px; }
@@ -352,7 +357,7 @@ input.switch:checked { background: var(--ink); }
 .an-ideas { display: grid; gap: 10px; }
 .an-idea { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 16px 18px; border: 0; border-radius: 28px; background: var(--surface); box-shadow: var(--shadow); color: inherit; text-align: left; }
 .an-idea > .emoji { flex: none; font-size: 34px; line-height: 1.15; } .an-idea .title { font-size: 18px; letter-spacing: -.02em; }
-.an-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .an-tags .pill { font-size: 12.5px; } .an-tags .pill.deal { background: var(--light-soft); color: var(--deal); }
+.an-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .an-tags .pill { font-size: 12.5px; display: inline-flex; align-items: center; } .an-tags .pill.deal { background: var(--light-soft); color: var(--deal); }
 .an-acts { margin-top: 12px; } .an-acts .chip-btn { background: var(--surface); min-height: 44px; padding: 0 14px; font-size: 14.5px; }
 .an-ask { display: grid; gap: 8px; } .an-ask strong { font-size: 20px; font-weight: 500; letter-spacing: -.03em; } .an-ask p { margin: 0 0 8px; color: var(--ink-2); }
 .an-all { margin-top: 12px; } .an-group { border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); } .an-group + .an-group { margin-top: 8px; } .an-group .list { box-shadow: none; background: none; }

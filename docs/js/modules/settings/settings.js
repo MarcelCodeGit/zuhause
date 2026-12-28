@@ -109,7 +109,7 @@ export default {
           demo ? null : row('👋', 'Haushalt verlassen', 'Du siehst die gemeinsamen Daten dann nicht mehr.',
             h('button', { class: 'btn small danger', type: 'button', text: 'Verlassen', onclick: leave })),
         ),
-        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 3.0`),
+        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 3.1`),
       );
     }
 

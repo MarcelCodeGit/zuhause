@@ -4,9 +4,10 @@
 import { picture } from '../../art.js';
 import { h, icon, toast, openSheet, confirmDialog, store, debounce, todayISO } from '../../ui.js';
 import {
-  CATEGORIES, CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, emojiChoices, orderedCategories, capitalize,
+  CATEGORIES, CATEGORY_BY_ID, norm, parseEntry, resolveEntry, resolveItem, searchCatalog, shelfOf, emojiChoices, orderedCategories, capitalize,
 } from './catalog.js';
 import { splitText, splitSpeech, previewEntries, speechSupported, listen } from './bulk.js';
+import { asLine, splitAnd, tidySpec } from './mengen.js';
 import { learnOrder, createWakeLock, listAsText, shareText } from './trip.js';
 import { STARTER_TEMPLATES } from './templates.js';
 import { parsedIngredients } from '../kitchen/common.js';
@@ -192,10 +193,12 @@ export default {
     function addFromInput() {
       const text = input.value.trim();
       if (!text) return;
+      const several = splitAnd(text); // „eine Dose Mais und zwei Becher Joghurt“
+      if (several.length > 1) { addMany(previewEntries(several, { overrides: overrideMap() })); setQuery(''); return; }
       const { name, spec } = parseEntry(text);
       const exact = suggestions.find((s) => !s.isNew && s.key === norm(name));
-      if (exact) addEntry({ name: exact.name, emoji: exact.emoji, category: exact.category, spec });
-      else addEntry({ ...resolveItem(name, overrideMap()), name, spec });
+      if (exact) addEntry({ name: exact.name, emoji: exact.emoji, category: shelf(exact, spec), spec });
+      else addEntry({ ...resolveEntry({ name, spec }, overrideMap()), name, spec });
       setQuery('');
     }
 
@@ -203,10 +206,13 @@ export default {
       const s = suggestions[index];
       if (!s) return;
       const { spec } = parseEntry(input.value);
-      addEntry({ name: s.name, emoji: s.emoji, category: s.category, spec });
+      addEntry({ name: s.name, emoji: s.emoji, category: shelf(s, spec), spec });
       setQuery('');
       input.focus({ preventScroll: true });
     }
+
+    // Mais aus der Dose steht bei den Konserven, es sei denn, ihr habt die Abteilung selbst festgelegt
+    const shelf = (s, spec) => (overrideMap().has(norm(s.name)) ? s.category : shelfOf(s.category, spec));
 
     // Fügt einen Artikel hinzu. Rückgabe: Funktion zum Rückgängigmachen (oder null)
     function addEntry({ name, emoji, category, spec }, { quiet = false } = {}) {
@@ -495,7 +501,7 @@ export default {
       const list = currentList();
       const open = list ? listItems(list.id).filter((i) => !i.checked) : [];
       if (!open.length) { toast('Die Liste ist leer.'); return; }
-      editTemplate({ id: null, name: '', emoji: list.emoji || '📝', items: open.map((i) => (i.spec ? `${i.spec} ${i.name}` : i.name)) });
+      editTemplate({ id: null, name: '', emoji: list.emoji || '📝', items: open.map((i) => asLine(i.name, i.spec)) });
     }
     function editTemplate(tpl) {
       const nameIn = h('input', { class: 'input', value: tpl.name, maxlength: '60', placeholder: 'z. B. Wocheneinkauf' });
@@ -643,7 +649,7 @@ export default {
 
       function save() {
         const name = capitalize(nameIn.value.trim().replace(/\s+/g, ' ')) || item.name;
-        const patch = { name, spec: specIn.value.trim(), category: catIn.value, emoji: emoji || CATEGORY_BY_ID[catIn.value].emoji };
+        const patch = { name, spec: tidySpec(specIn.value).slice(0, 60), category: catIn.value, emoji: emoji || CATEGORY_BY_ID[catIn.value].emoji };
         const target = moveIn?.value;
         if (target) {
           const twin = items.all().find((i) => i.list_id === target && norm(i.name) === norm(name));
@@ -832,7 +838,7 @@ export default {
         })),
         h('p', { class: 'add-hint', text: parsed.spec
           ? `Menge/Notiz: „${parsed.spec}“`
-          : 'Tipp: „2 l Milch“ oder „Milch, laktosefrei“ trägt Menge bzw. Notiz gleich mit ein. Ganze Rezepte einfach einfügen.' }));
+          : 'Tipp: „eine Dose Mais“ oder „Milch, laktosefrei“ trägt Menge bzw. Notiz gleich mit ein. Ganze Rezepte einfach einfügen.' }));
     }
 
     function tripBar(all, active) {

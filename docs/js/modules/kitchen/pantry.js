@@ -2,7 +2,8 @@
 import { picture } from '../../art.js';
 import { ingredientRow } from './products.js';
 import { h, icon, toast, openSheet, todayISO } from '../../ui.js';
-import { CATEGORY_BY_ID, norm, parseEntry, resolveItem, searchCatalog, capitalize } from '../shopping/catalog.js';
+import { CATEGORY_BY_ID, norm, parseEntry, resolveEntry, searchCatalog, capitalize } from '../shopping/catalog.js';
+import { asLine, tidySpec } from '../shopping/mengen.js';
 import { daysUntil, dateOf } from './common.js';
 
 export function pantryView(k) {
@@ -28,7 +29,7 @@ export function pantryView(k) {
     for (const part of parts) {
       const { name, spec } = parseEntry(part);
       if (!name || have.has(norm(name))) continue;
-      const it = resolveItem(name);
+      const it = resolveEntry({ name, spec });
       k.pantry.insert({ name: capitalize(name).slice(0, 60), emoji: it.emoji || '', category: it.category || 'sonstiges', spec: (spec || '').slice(0, 60), best_before: null });
       have.add(norm(name));
       added++;
@@ -87,7 +88,7 @@ export function pantryView(k) {
     k.pantry.remove(p.id);
     toast(`${p.name} aufgebraucht`, {
       actionLabel: 'Auf die Liste', duration: 6000,
-      onAction: () => k.toShopping([p.spec ? `${p.name}, ${p.spec}` : p.name], { title: 'Nachkaufen', source: '' }),
+      onAction: () => k.toShopping([asLine(p.name, p.spec)], { title: 'Nachkaufen', source: '' }),
     });
   }
 
@@ -110,7 +111,7 @@ export function pantryView(k) {
         h('button', { class: 'btn', type: 'button', text: 'Speichern', onclick: () => {
           const name = nameIn.value.trim().slice(0, 60);
           if (!name) { nameIn.focus(); return; }
-          k.pantry.patch(p.id, { name, spec: specIn.value.trim().slice(0, 60), best_before: dateIn.value || null });
+          k.pantry.patch(p.id, { name, spec: tidySpec(specIn.value).slice(0, 60), best_before: dateIn.value || null });
           sheet.close();
         } }),
       ],

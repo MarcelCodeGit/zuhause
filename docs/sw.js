@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v3.0.0';
+const VERSION = 'zuhause-v3.1.0';
 const KEEP = ['zuhause-share', 'zuhause-karte', 'zuhause-erde']; // Geteiltes, gemerkte Orte und die Erdkugel überleben Updates
 const SHELL = [
   './',
@@ -26,6 +26,7 @@ const SHELL = [
   'js/modules/shopping/shopping.js',
   'js/modules/shopping/catalog.js',
   'js/modules/shopping/bulk.js',
+  'js/modules/shopping/mengen.js',
   'js/modules/shopping/trip.js',
   'js/modules/shopping/templates.js',
   'js/modules/angebote/angebote.js',

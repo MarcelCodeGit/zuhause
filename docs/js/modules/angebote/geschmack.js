@@ -104,9 +104,12 @@ export function openDishes(s, { onSaved } = {}) {
   };
   const cold = (d) => d.traits.has('rohschinken') || d.traits.has('salami');
   const animal = (d) => Object.keys(SORTEN).some((x) => d.traits.has(x));
+  const main = (test) => (d) => d.kurs === 'h' && test(d);
   const GROUPS = [
-    ['Mit Rinderhack', isHack], ['Mit Serrano, Parma oder Salami', (d) => !isHack(d) && cold(d)], ['Mit anderem Fleisch oder Fisch', (d) => !isHack(d) && !cold(d) && animal(d)],
-    ...Object.entries(KUECHEN).map(([id, label]) => [`Vegetarisch: ${label}`, (d) => !animal(d) && d.cuisine === id]),
+    ['Vorspeisen', (d) => d.kurs === 'v'],
+    ['Mit Rinderhack', main(isHack)], ['Mit Serrano, Parma oder Salami', main((d) => !isHack(d) && cold(d))], ['Mit anderem Fleisch oder Fisch', main((d) => !isHack(d) && !cold(d) && animal(d))],
+    ...Object.entries(KUECHEN).map(([id, label]) => [`Vegetarisch: ${label}`, main((d) => !animal(d) && d.cuisine === id)]),
+    ['Nachtische', (d) => d.kurs === 'n'],
   ];
   const draw = () => {
     const w = norm(q.value);

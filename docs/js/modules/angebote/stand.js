@@ -21,13 +21,15 @@ export function createStand(ctx) {
   const save = (key, change) => {
     const hh = ctx.household;
     const local = change(settings()[key] || {});
-    hh.settings = { ...settings(), [key]: local }; // sofort sichtbar
+    // Auch im gemerkten Stand auf dem Gerät, sonst zeigt der nächste Start kurz die alten Häkchen
+    const keep = (next) => { hh.settings = next; const k = `zuhause:household:${ctx.user.id}`; const old = store.get(k); if (old?.household?.id === hh.id) store.set(k, { ...old, household: { ...old.household, settings: next } }); };
+    keep({ ...settings(), [key]: local }); // sofort sichtbar
     queue = queue.then(async () => {
       let fresh = settings();
       try { const [row] = await ctx.backend.select('households', { eq: { id: hh.id }, columns: 'settings' }); if (row?.settings) fresh = row.settings; } catch { /* offline: lokaler Stand */ }
       const next = { ...fresh, [key]: change(fresh[key] || {}) };
       await ctx.backend.update('households', { id: hh.id }, { settings: next });
-      hh.settings = next;
+      keep(next);
     }).catch((e) => toast(e.network ? 'Offline. Bitte später noch einmal speichern.' : e.message));
     return queue;
   };

@@ -1,5 +1,6 @@
 // Mehrere Artikel auf einmal: Zutatenliste aus einem Rezept einfügen oder per Sprache diktieren.
-import { norm, parseEntry, resolveItem } from './catalog.js';
+import { norm, parseEntry, resolveEntry, resolveItem } from './catalog.js';
+import { addSpecs, isNote, joinNotes, splitCommas } from './mengen.js';
 
 // Was die meisten ohnehin im Haus haben – beim Rezept-Import erst mal abgewählt
 const STAPLES = new Set(['salz', 'pfeffer', 'wasser', 'leitungswasser', 'salz und pfeffer']);
@@ -8,20 +9,23 @@ const BULLET = /^\s*(?:[-–—•*·▪●◦✓✔☐]|\[\s?[xX✓]?\s?\]|\d+[
 
 // Eine Zeile aus einem Rezept → ein oder mehrere Einträge ("Salz und Pfeffer" → 2)
 export function splitLine(line, { known = () => false } = {}) {
-  let s = String(line || '').replace(BULLET, '').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
+  let s = String(line || '').replace(BULLET, '').replace(FILLERS, ' ').replace(/\s+/g, ' ').replace(/^[\s.,;:]+/, '').trim();
   if (!s || /:$/.test(s) || /^(?:zutaten|zubereitung|für \d|für die|für den|für das)\b/i.test(s)) return [];
-  // Klammern schützen: "1 Zitrone (Saft und Abrieb)" bleibt ein Eintrag mit Notiz
+  // Klammern schützen: "1 Zitrone (Saft und Abrieb)" bleibt ein Eintrag mit Notiz, "Zwiebel(n)" ist keine Notiz
   const notes = [];
+  s = s.replace(/([a-zäöüß])\((-?(?:nen|en|er|n|e|s))\)/gi, '$1/$2');
   s = s.replace(/\(([^)]*)\)/g, (_, inner) => { notes.push(inner.trim()); return ` §${notes.length - 1}§ `; });
   // Kommas: Liste ("Salz, Pfeffer") oder Notiz ("200 g Mehl, gesiebt")?
-  const commaParts = s.split(/\s*,\s*/).filter(Boolean);
-  const isList = commaParts.length > 1 && commaParts.every((p) => known(parseEntry(p.replace(/§\d+§/g, '')).name));
+  // „Abrieb und Saft“ ist eine Notiz, „Salz und Pfeffer“ sind zwei Artikel
+  s = s.replace(/(abrieb|saft|schale)\s+(?:und|&)\s+(?=(?:abrieb|saft|schale)(?![a-zäöüß]))/gi, '$1\u2064');
+  const commaParts = splitCommas(s);
+  const isList = commaParts.length > 1 && commaParts.every((p) => !isNote(p) && known(parseEntry(p.replace(/§\d+§/g, '')).name));
   const chunks = isList ? commaParts : [s];
   const out = [];
   for (const chunk of chunks) {
     for (const part of chunk.split(/\s+(?:und|&|sowie)\s+|\s*\+\s*/i)) {
       const extra = [];
-      const text = part.replace(/§(\d+)§/g, (_, i) => { if (notes[i]) extra.push(notes[i]); return ''; }).replace(/\s+/g, ' ').trim();
+      const text = part.replace(/§(\d+)§/g, (_, i) => { if (notes[i]) extra.push(notes[i]); return ''; }).replace(/\u2064/g, ' und ').replace(/\s+/g, ' ').trim();
       if (!text || text === ',') continue;
       out.push(extra.length ? `${text.replace(/,\s*$/, '')}, ${extra.join(', ')}` : text);
     }
@@ -33,18 +37,23 @@ export function splitLine(line, { known = () => false } = {}) {
 export function splitText(text, opts = {}) {
   const lines = String(text || '').replace(/\r/g, '').split(/\n|;/);
   if (lines.filter((l) => l.trim()).length > 1) return lines.flatMap((l) => splitLine(l, opts));
-  // Eine Zeile (z. B. aus einem Chat): Kommas trennen immer
-  return String(text || '').split(/\s*,\s*/).flatMap((p) => splitLine(p, opts));
+  // Eine Zeile (z. B. aus einem Chat): Kommas trennen, nur Mengen und Notizen bleiben beim Artikel davor
+  // („800 g Kartoffeln, festkochend“: nach einer Menge gehört auch dazu, was kein Artikel ist)
+  const { known = () => false } = opts;
+  const nothing = (p) => { const { name, spec } = parseEntry(p.replace(/\([^)]*\)/g, ' ')); return !spec && !known(name) && resolveItem(name).category === 'sonstiges'; };
+  return joinNotes(splitCommas(text), (p, last) => Boolean(parseEntry(last).spec) && nothing(p)).flatMap((p) => splitLine(p, opts));
 }
 
 // Gesprochenes ("Milch Eier und zwei Liter Wasser") → Einträge
 const NUMBERS = { ein: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, zwölf: 12 };
 export function splitSpeech(text, { known = () => false } = {}) {
   const spoken = String(text || '')
-    .replace(/[.!?]/g, ',')
+    .replace(/(\d)\.(?=\d)/g, '$1,') // „1.5 Liter“
+    .replace(/[.!?]/g, ', ')
     .replace(/\b(?:ich brauche|wir brauchen|bitte|noch|außerdem|dann|und dann)\b/gi, ',')
-    .replace(/\b(ein|eine|einen|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf)\b(?=\s+\S)/gi, (w) => String(NUMBERS[w.toLowerCase()]));
-  const parts = spoken.split(/\s*,\s*|\s+(?:und|sowie)\s+/i).map((p) => p.trim()).filter(Boolean);
+    .replace(/(^|\s)(ein|eine|einen|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf)(?=\s+(?!paar\b|halbe|bisschen|wenig)\S)/gi, (_, a, w) => a + NUMBERS[w.toLowerCase()]);
+  // „1 Dose Mais 2 Becher Joghurt“ ohne Pause gesprochen: vor jeder neuen Menge beginnt ein Artikel
+  const parts = joinNotes(splitCommas(spoken).flatMap((p) => p.split(/\s+(?:und|sowie)\s+/i)).flatMap((p) => p.split(/(?<=[a-zäöüß])(?<!(?:^|\s)eine?[nrs]?)\s+(?=(?:\d|[½¼¾]|(?:eine\s+)?halbe[rsn]?\s|anderthalb\s|ein paar\s))/i)).map((p) => p.trim()).filter(Boolean));
   const out = [];
   for (const part of parts) {
     // Ohne Kommas diktiert: "Milch Eier Brot" → drei Artikel, "Wiener Würstchen Senf" → zwei –
@@ -72,21 +81,22 @@ function segment(words, known) {
 
 // Einträge → Vorschau mit Bild, Abteilung, Menge
 export function previewEntries(entries, { overrides = new Map(), onList = new Set() } = {}) {
-  const seen = new Set();
+  const seen = new Map();
   const out = [];
   for (const raw of entries) {
     const { name, spec } = parseEntry(raw);
     const key = norm(name);
     if (!key || key.length < 2) continue;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const item = resolveItem(name, overrides);
+    // Kommt derselbe Artikel noch einmal, zählen die Mengen zusammen: 1 Dose + 1 Dose = 2 Dosen
+    if (seen.has(key)) { const first = seen.get(key); first.spec = addSpecs(first.spec, spec).slice(0, 60); first.category = resolveEntry(first, overrides).category; continue; }
+    const item = resolveEntry({ name, spec }, overrides);
     const already = onList.has(key);
     out.push({
       key, name, spec, emoji: item.emoji, category: item.category, already,
       selected: !already && !STAPLES.has(key),
       staple: STAPLES.has(key),
     });
+    seen.set(key, out[out.length - 1]);
   }
   return out;
 }

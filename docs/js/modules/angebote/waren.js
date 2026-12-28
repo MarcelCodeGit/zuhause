@@ -6,7 +6,7 @@ import { CATALOG, CATEGORY_BY_ID, norm, resolveItem } from '../shopping/catalog.
 // Geprüft wird der Name in Kleinbuchstaben ohne Umlaute und Satzzeichen („Hähnchen-Brust“ → „hahnchen brust“).
 const RULES = `
 kartoffel.*raclette|raclette.*kartoffel => Kartoffeln
-(beer|bar) style => Erdnüsse,Nüsse
+(beer|bar) style => Erdnüsse,Nüsse,Knabbermix
 oro di parma => Gehackte Tomaten,Passierte Tomaten,Geschälte Tomaten,Tomatenmark
 krauter ?butter|krauter tube => Kräuterbutter
 zitronen ?saft => Zitronensaft
@@ -153,7 +153,8 @@ kakao ?pulver|nesquik|kaba|suchard express|trinkschokolade|ovomaltine => Kakao
 gruner tee => Grüner Tee,Tee
 teekanne|messmer|yogi tea|pukka|\\btee\\b|krautertee|fruchtetee|pfefferminztee => Tee,Kräutertee,Früchtetee
 
-ben ?(and |und )?jerry|haagen ?dazs|magnum|langnese|cremissimo|cornetto|nogger|movenpick eis|eis ?creme|ice cream|\\beis(becher|torte|konfekt)?\\b|nuii|twister|capri eis|schoeller => Eis,Eis am Stiel
+ben ?(and |und )?jerry|magnum|cornetto|nogger|nuii|twister|capri eis|eis am stiel|stiel ?eis|ice cream stick => Eis,Eis am Stiel
+haagen ?dazs|langnese|cremissimo|movenpick eis|eis ?creme|ice cream|\\beis(becher|torte|konfekt)?\\b|schoeller => Eis
 piccolinis|baguettes?.*(bistro|wagner)|bistro ?baguette|intermezzo|pizzabaguette => Pizzabaguette,Pizza
 flammkuchen(?!teig) => Flammkuchen
 pizza(?!teig|mehl|kase|sauce|gewurz|brotchen)|ristorante|die ofenfrische|wagner|gustavo gusto|big city|suprema => Pizza
@@ -198,8 +199,10 @@ lakritz => Lakritz
 kaugummi|orbit|airwaves|wrigley|mentos.*gum|extra profess => Kaugummi
 bonbon|ricola|nimm2|em eukal|wick|campino|mentos|werther|fisherman|tic tac => Bonbons
 marshmallow|chamallow => Marshmallows
-crossies|choclait|schoko(?!lade|creme|croissant|brot|pudding)|milka|ritter sport|lindt|merci tafel|tafelschokolade|schokolade(?! ?pudding| ?eis| ?creme)|toblerone|amicelli|schogetten|sarotti|nippon => Schokolade
-prinzen ?rolle|leibniz|oreo|keks|cookies|bahlsen|butterkeks|wafer|creme rollchen|doppelkeks|chocolate chip|manner|gebaeck|gebackmischung|loacker|waffel(?!teig|eisen) => Kekse,Waffeln
+crossies|choclait => Pralinen,Schokolade
+schoko(?!lade|creme|croissant|brot|pudding)|milka|ritter sport|lindt|merci tafel|tafelschokolade|schokolade(?! ?pudding| ?eis| ?creme)|toblerone|amicelli|schogetten|sarotti|nippon => Schokolade
+leibniz(?!.*(zoo|minis? .*schoko))|butter ?keks => Butterkekse,Kekse
+prinzen ?rolle|leibniz|oreo|keks|cookies|bahlsen|wafer|creme rollchen|doppelkeks|chocolate chip|manner|gebaeck|gebackmischung|loacker|waffel(?!teig|eisen) => Kekse,Waffeln
 erdnuss ?(locken|flips)|nic ?nac|flips => Erdnussflips
 kase ?(ballchen|bits|snack)|fonzies|cheetos|mais snack|goldfischli|cheez => Käsecracker,Snacks
 tortilla ?chips|tortillas (paprika|wild|chips)|chio tortillas|doritos|nachos?|taco chips => Tortilla-Chips,Chips
@@ -208,7 +211,8 @@ popcorn(?!mais) => Popcorn
 salzstange|saltletts sticks => Salzstangen
 salz ?brezel|brezel.*(huober|saltletts)|pretzel => Salzbrezeln
 tuc\\b|cracker|bake rolls|\\britz\\b|saltletts => Cracker
-wasabi (erdnuss|nuss)|erdnuss(?! ?(butter|sauce|ol|locken|flips|mus|creme)) => Erdnüsse,Nüsse
+wasabi (erdnuss|nuss) => Erdnüsse,Nüsse,Knabbermix
+erdnuss(?! ?(butter|sauce|ol|locken|flips|mus|creme)) => Erdnüsse,Nüsse
 pistazie(?!n ?croissant|n ?creme) => Pistazien,Nüsse
 erdnuss ?sauce|\\bsate\\b => Erdnusssauce
 erdnuss ?ol => Erdnussöl
@@ -706,7 +710,7 @@ const KINDS = {
   wurst: ['aufschnitt', 'salami', 'lyoner', 'schinken'],
   zwiebeln: ['rote zwiebeln', 'schalotten'],
   paprika: ['spitzpaprika'], gurke: ['snackgurken'], joghurt: ['fruchtjoghurt', 'griechischer joghurt'], tofu: ['rauchertofu'],
-  kaffee: ['kaffeebohnen', 'espresso'], schinken: ['rohschinken', 'serrano', 'parmaschinken'], saft: ['orangensaft', 'apfelsaft', 'multivitaminsaft'],
+  kekse: ['butterkekse'], kaffee: ['kaffeebohnen', 'espresso'], schinken: ['rohschinken', 'serrano', 'parmaschinken'], saft: ['orangensaft', 'apfelsaft', 'multivitaminsaft'],
   eis: ['eis am stiel'], tee: ['krautertee', 'fruchtetee', 'pfefferminztee'], ol: ['olivenol', 'sonnenblumenol', 'rapsol'], beeren: ['erdbeeren', 'himbeeren', 'heidelbeeren', 'brombeeren'],
 };
 const PARENT = new Map();
@@ -752,7 +756,14 @@ const SWAP = {
   gulasch: ['rindfleisch'], hackfleisch: ['rinderhack'], 'gehackte tomaten': ['passierte tomaten', 'geschalte tomaten'], 'passierte tomaten': ['gehackte tomaten'],
   speck: ['schinkenwurfel', 'bacon'], schinkenwurfel: ['speck', 'bacon'], bacon: ['speck'], feta: ['hirtenkase'], hirtenkase: ['feta'], parmesan: ['grana padano', 'pecorino'],
   baguette: ['ciabatta'], ciabatta: ['baguette'], bratwurst: ['salsiccia'], salsiccia: ['bratwurst'], 'hot dog brotchen': ['brotchen'], wirsing: ['spitzkohl', 'weisskohl'], spitzkohl: ['weisskohl', 'chinakohl'], weisskohl: ['spitzkohl'],
+  schokolade: ['blockschokolade', 'kuverture'], 'tk beeren': ['himbeeren', 'heidelbeeren'],
   bergkase: ['emmentaler', 'gruyere', 'appenzeller'], camembert: ['brie'], kidneybohnen: ['schwarze bohnen'], garnelen: ['riesengarnelen'], tofu: ['rauchertofu'], spinat: ['tk spinat'], 'tk gemuse': ['gemusepfanne'],
+};
+
+// Beim Kochen zählt es genauer als auf der Einkaufsliste: Celebrations sind keine Kochschokolade, Dosenmais keine Maiskolben
+const NOT_FOR = {
+  schokolade: ['pralinen', 'schokoriegel'], eis: ['eis am stiel'], maiskolben: ['dosenmais'], erdnusse: ['knabbermix'], krauter: ['minze', 'rosmarin', 'koriander'],
+  'soba nudeln': ['spaghetti'], 'tk gemuse': ['tiefkuhlkost'],
 };
 
 // Für die Einkaufsliste: passt das Angebot zu diesem Eintrag?
@@ -764,6 +775,7 @@ export function fits(offerKeys, wanted) {
 export function fitsDish(offerKeys, ingredient) {
   const w = canonical(ingredient) || norm(ingredient);
   if (!w) return false;
+  if (w === 'kekse' || (NOT_FOR[w] || NOT_FOR[norm(ingredient)] || []).some((x) => offerKeys.has(x))) return false;
   if (offerKeys.has(w)) return true;
   if ((SWAP[w] || []).some((x) => offerKeys.has(x))) return true;
   // „Spaghetti“ im Rezept, „Nudeln“ im Angebot: gleiche Familie
