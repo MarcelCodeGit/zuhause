@@ -1,0 +1,213 @@
+// „Angebote“: der REWE-Prospekt eures Marktes, sortiert nach euch. Erst eure Liste, dann Ideen zum Kochen, dann der Rest.
+// Laden und Auslesen macht der Hintergrund-Job (worker/src/prospekt.mjs).
+import { picture } from '../../art.js';
+import { fill, h, icon, openSheet, relTime, toast, todayISO } from '../../ui.js';
+import { CATEGORIES, CATEGORY_BY_ID, norm } from '../shopping/catalog.js';
+import { dateOf } from '../kitchen/common.js';
+import { switcher } from '../anschaffungen/anschaffungen.js';
+import { classify } from './waren.js';
+import { euro, matchList, offerBlocked } from './vorlieben.js';
+import { suggest } from './gerichte.js';
+import { createStand, offerNote } from './stand.js';
+import { factsOf, openDish, openWeek, pic } from './gericht.js';
+import { openDishes, openTaste } from './geschmack.js';
+
+const day = (iso) => dateOf(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+const LOOK = new WeakMap(); // Angebot → Abteilung und Bild
+const lookOf = (o) => { let l = LOOK.get(o); if (!l) { l = classify(o.n, o.d || ''); LOOK.set(o, l); } return l; };
+// „1 kg = 14.90“ → „1 kg = 14,90 €“
+const unit = (u) => (u ? `${u.replace(/(\d)[.](\d\d)$/, '$1,$2')} €`.replace(/ /g, '\u00a0') : ''); // bleibt in einer Zeile
+const small = (o) => [o.q, unit(o.u), o.d].filter(Boolean).join(' · ');
+const PAGE = 3; // so viele Ideen auf einmal
+
+export default {
+  async mount(root, ctx) {
+    const s = createStand(ctx);
+    let visible = true;
+    let which = null; // 'now' | 'next'
+    let skip = [];
+    let query = '';
+    let ideasFor = '';
+    const ideasMemo = new Map();
+    const openCats = new Set();
+    const showAll = new Set(); // Abteilungen, in denen auch Unpassendes gezeigt wird
+    const body = h('div', { class: 'angebote' });
+    root.append(
+      h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Angebote' }),
+        h('button', { class: 'icon-btn filled', type: 'button', 'aria-label': 'Markt und Vorlieben', title: 'Markt und Vorlieben', onclick: openMenu }, icon('dots'))),
+      switcher(ctx, 'angebote'), body);
+
+    function openMenu() {
+      const row = (ic, title, sub, fn) => h('button', { class: 'list-row', type: 'button', onclick: () => { sheet.close(); fn(); } }, h('span', { class: 'menu-ic' }, icon(ic)), h('span', { class: 'grow' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text: sub })));
+      const sheet = openSheet({ title: 'Angebote', body: h('div', { class: 'list' },
+        row('heart', 'Was schmeckt euch?', s.tasteSet() ? 'Vorlieben ändern' : 'Einmal festlegen, dann passen die Vorschläge', () => openTaste(s, { onSaved: refresh })),
+        s.tasteSet() ? row('pot', 'Eure Gerichte', 'Durchgehen und streichen', () => openDishes(s, { onSaved: refresh })) : null,
+        row('pin', 'Euer Markt', s.market() ? `Marktnummer ${s.market()}` : 'Noch nicht eingetragen', openMarket)) });
+    }
+
+    function openMarket() {
+      const no = h('input', { class: 'input', type: 'text', inputmode: 'numeric', maxlength: '9', value: s.market(), placeholder: 'z. B. 123456' });
+      const save = () => {
+        const v = no.value.trim();
+        if (!/^\d{3,9}$/.test(v)) { toast('Die Marktnummer besteht nur aus Ziffern.'); no.focus(); return; }
+        s.saveMarket(v, 'REWE');
+        sheet.close();
+        toast('Gemerkt. Der Prospekt kommt mit dem nächsten Lauf, spätestens in 3 Stunden.', { duration: 6000 });
+        draw();
+      };
+      const sheet = openSheet({
+        title: 'Euer REWE-Markt',
+        body: [h('label', { class: 'field' }, h('span', { text: 'Marktnummer' }), no),
+          h('p', { class: 'hint', text: 'Ihr findet sie auf rewe.de: euren Markt wählen, „Angebote“ und dann den Prospekt öffnen. In der Adresse steht sie nach der Woche, zum Beispiel rewe_2027_wk05_123456_v1.' })],
+        footer: [h('button', { class: 'btn secondary', type: 'button', text: 'Abbrechen', onclick: () => sheet.close() }), h('button', { class: 'btn', type: 'button', text: 'Speichern', onclick: save })],
+      });
+      no.focus();
+    }
+
+    const refresh = () => draw();
+    const add = (name, o) => { const r = s.addToList(name, offerNote(o)); toast(r.text, r.undo ? { actionLabel: 'Rückgängig', onAction: r.undo } : {}); };
+    const price = (o) => h('span', { class: 'an-price' }, o.p != null ? h('strong', { text: euro(o.p) }) : h('small', { text: o.b ? 'Preis im Markt' : 'Preis im Prospekt' }), o.o ? h('s', { text: euro(o.o) }) : null, o.b ? h('small', { class: 'an-bonus', text: `${euro(o.b)} Bonus` }) : null);
+
+    function openOffer(o, leaflet, name) {
+      const l = lookOf(o);
+      const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
+      const link = leaflet.source_url && o.pg ? `${leaflet.source_url}page/${o.pg}` : leaflet.source_url;
+      const sheet = openSheet({
+        title: o.n,
+        body: [h('div', { class: 'an-offer' }, picture('emoji', target, l.emoji), price(o)), small(o) ? h('p', { text: small(o) }) : null,
+          h('p', { class: 'hint', text: `Gültig ${day(leaflet.valid_from)} bis ${day(leaflet.valid_to)} · Seite ${o.pg}. Preise ohne Gewähr, es gilt der Preis im Markt.` }),
+          link ? h('a', { class: 'btn secondary block', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Im Prospekt ansehen') : null],
+        footer: h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); add(target, o); } }, icon('plus'), `${target} auf die Liste`),
+      });
+    }
+
+    // Zeile: Bild, Name, Kleingedrucktes, Preis, Plus
+    function offerRow(o, leaflet, { title, name, plus = true, more = 0 } = {}) {
+      const l = lookOf(o);
+      const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
+      return h('div', { class: 'list-row an-row' },
+        h('button', { class: 'an-open', type: 'button', onclick: () => openOffer(o, leaflet, name) },
+          picture('emoji', target, l.emoji),
+          h('span', { class: 'grow' }, h('span', { class: 'title', text: title || o.n }), h('span', { class: 'sub', text: !title || norm(title) === norm(o.n) ? small(o) : `${[o.n, o.q].filter(Boolean).join(' · ')}${more ? ` (und ${more} ${more === 1 ? 'weiteres' : 'weitere'})` : ''}` })), price(o)),
+        plus ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${target} auf die Liste`, onclick: () => add(target, o) }, icon('plus')) : null);
+    }
+
+    function forYou(leaflet, offers) {
+      const { open, often } = matchList(offers, s.items(), s.raw());
+      if (!open.length && !often.length) return h('p', { class: 'hint an-none', text: 'Von eurer Einkaufsliste ist gerade nichts dabei.' });
+      const rows = (list, plus) => h('div', { class: 'list' }, list.map(({ item, offers: hits }) => offerRow(hits[0], leaflet, { title: item.name, name: item.name, plus, more: hits.length - 1 })));
+      return [
+        open.length ? [h('h2', { class: 'section-title', text: 'Von eurer Liste im Angebot' }), rows(open, false)] : null,
+        often.length ? [h('h2', { class: 'section-title', text: 'Kauft ihr öfter' }), rows(often.slice(0, 6), true)] : null];
+    }
+
+    function dishes(leaflet, offers) {
+      const title = h('h2', { class: 'section-title', text: 'Das könnt ihr daraus kochen' });
+      if (!s.tasteSet()) {
+        return [title, h('div', { class: 'card an-ask' }, h('strong', { text: 'Erst euer Geschmack, dann die Vorschläge' }), h('p', { text: 'Ihr legt einmal fest, was auf den Tisch kommt. Alles andere schlägt die App nicht vor.' }),
+          h('button', { class: 'btn', type: 'button', text: 'Festlegen', onclick: () => openTaste(s, { onSaved: refresh }) }))];
+      }
+      const situation = s.context(leaflet);
+      // Dieselbe Lage, dieselben Ideen: nur neu rechnen, wenn sich etwas geändert hat
+      const state = JSON.stringify([leaflet.id, leaflet.version, s.raw(), situation.pantry, situation.recent, situation.hackPlanned, s.c.recipes.all().map((r) => r.updated_at)]);
+      if (state !== ideasFor) { ideasFor = state; ideasMemo.clear(); }
+      const pick = (not, count = 6) => { const k = `${count}|${not.join()}`; if (!ideasMemo.has(k)) ideasMemo.set(k, suggest({ ...situation, offers, skip: not, count })); return ideasMemo.get(k); };
+      let ideas = pick(skip);
+      if (!ideas.length && skip.length) { skip = []; ideas = pick(skip); }
+      if (!ideas.length) return [title, h('p', { class: 'hint an-none', text: 'Dazu passt gerade kein Gericht. Unter „⋯“ könnt ihr eure Vorlieben lockern.' })];
+      const card = ({ dish: d, used, have }) => h('button', { class: 'an-idea', type: 'button', onclick: () => openDish(s, d, { leaflet, offers, onTaste: refresh }) },
+        h('span', { class: 'emoji', text: pic(d) }),
+        h('span', { class: 'grow' }, h('span', { class: 'title', text: d.title }), h('span', { class: 'sub', text: factsOf(d) }),
+          h('span', { class: 'an-tags' }, used.filter((u) => u.ingredient.main).concat(used.filter((u) => !u.ingredient.main)).slice(0, 3).map((u) => h('span', { class: 'pill deal', text: `${u.ingredient.name}${u.offer.p != null ? ` ${euro(u.offer.p)}` : ''}` })),
+            have.slice(0, 2).map((x) => h('span', { class: 'pill ok', text: `${x.item.name} da` })))));
+      const all = h('div', { class: 'an-ideas' }, ideas.slice(0, PAGE).map(card));
+      const rest = ideas.slice(PAGE);
+      const moreBtn = rest.length ? h('button', { class: 'chip-btn', type: 'button', onclick: () => { all.append(...rest.map(card)); moreBtn.remove(); } }, icon('down'), `${rest.length} weitere`) : null;
+      return [title, all, h('div', { class: 'chip-row an-acts' }, moreBtn,
+        h('button', { class: 'chip-btn', type: 'button', onclick: () => { skip = [...skip, ...ideas.map((r) => r.dish.id)]; draw(); } }, icon('shuffle'), 'Andere Ideen'),
+        h('button', { class: 'chip-btn', type: 'button', onclick: () => openWeek(s, ideas.map((r) => r.dish), leaflet, (not) => pick([...skip, ...not], 1)[0]?.dish) }, icon('calendar'), 'Woche füllen'))];
+    }
+
+    const allBox = h('div', { class: 'an-all' });
+    const search = h('input', { class: 'input', type: 'search', placeholder: 'Alle Angebote durchsuchen', 'aria-label': 'Angebote durchsuchen', oninput: () => { query = search.value; drawAll(); } });
+    let shown = { leaflet: null, offers: [] };
+    function drawAll() {
+      const { leaflet, offers } = shown;
+      if (!leaflet) return;
+      const taste = s.taste();
+      const w = norm(query);
+      if (w) {
+        const hits = offers.filter((o) => norm(`${o.n} ${o.d || ''} ${o.names.join(' ')}`).includes(w));
+        fill(allBox, hits.length ? h('div', { class: 'list' }, hits.slice(0, 60).map((o) => offerRow(o, leaflet))) : h('p', { class: 'hint an-none', text: `„${query.trim()}“ ist nicht im Prospekt.` }));
+        return;
+      }
+      const groups = new Map();
+      for (const o of offers) { const c = lookOf(o).category; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(o); }
+      fill(allBox, CATEGORIES.filter((c) => groups.has(c.id)).map((c) => {
+        const list = groups.get(c.id).sort((a, b) => a.n.localeCompare(b.n, 'de'));
+        const good = s.tasteSet() && !showAll.has(c.id) ? list.filter((o) => !offerBlocked(o, taste)) : list;
+        const hidden = list.length - good.length;
+        const el = h('details', { class: 'an-group', open: openCats.has(c.id) },
+          h('summary', {}, h('span', { class: 'emoji', text: c.emoji }), h('span', { class: 'grow', text: c.name }), h('span', { class: 'an-n', text: String(good.length) })));
+        const inner = h('div', { class: 'list' });
+        const fillIn = () => { if (inner.childElementCount) return; inner.append(...good.map((o) => offerRow(o, leaflet))); if (hidden) inner.append(h('button', { class: 'list-row an-hidden', type: 'button', text: `${hidden} weitere, die ihr nicht esst`, onclick: () => { showAll.add(c.id); drawAll(); } })); };
+        if (openCats.has(c.id)) fillIn();
+        el.append(inner);
+        el.addEventListener('toggle', () => { if (el.open) { openCats.add(c.id); fillIn(); } else openCats.delete(c.id); });
+        return el;
+      }));
+    }
+
+    function draw() {
+      if (!visible) return;
+      const status = s.c.leaflet_status.all()[0] || null;
+      if (!s.market()) {
+        fill(body, h('div', { class: 'card an-ask' }, h('strong', { text: 'Welcher REWE ist eurer?' }),
+          h('p', { text: 'Dann liegt jeden Samstag um 8 Uhr der neue Prospekt hier: zuerst, was auf eurer Liste steht, dann Ideen zum Kochen.' }),
+          h('button', { class: 'btn', type: 'button', text: 'Markt eintragen', onclick: openMarket })));
+        return;
+      }
+      const { now, next } = s.leaflets();
+      const tab = which === 'next' && next ? 'next' : which === 'now' && now ? 'now' : now ? 'now' : 'next';
+      const leaflet = tab === 'now' ? now : next;
+      const foot = h('p', { class: 'hint an-foot', text: `Preise aus dem Prospekt, ohne Gewähr.${status?.checked_at ? ` Zuletzt nachgesehen ${relTime(status.checked_at).replace(/\.$/, '')}.` : ''}` });
+      if (!leaflet) {
+        shown = { leaflet: null, offers: [] };
+        const message = status?.market === s.market() && status.message ? status.message : 'Der Prospekt ist unterwegs.';
+        fill(body, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🏷️' }), h('strong', { text: message }),
+          h('span', { text: 'Die App sieht alle 3 Stunden nach. Neue Prospekte erscheinen samstags.' })),
+        h('button', { class: 'btn secondary block', type: 'button', text: 'Marktnummer prüfen', onclick: openMarket }), foot);
+        return;
+      }
+      const offers = s.offers(leaflet);
+      shown = { leaflet, offers };
+      const tabs = now && next ? h('div', { class: 'segmented an-weeks' }, [['now', 'Diese Woche'], ['next', 'Nächste Woche']].map(([id, l]) => h('button', { type: 'button', 'aria-pressed': String(id === tab), text: l, onclick: () => { which = id; skip = []; draw(); } }))) : null;
+      const head = h('div', { class: 'an-head' },
+        h('span', { class: 'grow' }, h('strong', { text: `${leaflet.valid_from > todayISO() ? 'Ab' : 'Bis'} ${leaflet.valid_from > todayISO() ? `Montag, ${day(leaflet.valid_from)}` : `Samstag, ${day(leaflet.valid_to)}`}` }), h('span', { text: offers.length ? `${offers.length} Angebote bei ${s.marketName()}` : 'Angebote nicht lesbar' })),
+        leaflet.source_url ? h('a', { class: 'chip-btn', href: leaflet.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Prospekt', icon('external')) : null);
+      const warn = status?.state === 'error' && status.message ? h('p', { class: 'hint an-none', text: status.message }) : null;
+      fill(body, tabs, head, warn, offers.length ? [forYou(leaflet, offers), dishes(leaflet, offers), h('h2', { class: 'section-title', text: 'Alle Angebote' }), search, allBox] : null, foot);
+      drawAll();
+    }
+
+    let queued = false;
+    const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw(); }); };
+    const offs = Object.values(s.c).map((c) => c.subscribe(later));
+    offs.push(ctx.onHouseholdChange?.(later));
+    draw();
+    await Promise.all(['leaflets', 'leaflet_status'].map((t) => ctx.collectionReady(t)));
+    draw();
+    return {
+      show(params) {
+        visible = true;
+        const w = params?.get?.('woche');
+        if (w === 'neu') which = 'next';
+        if (params?.get?.('gerichte')) setTimeout(() => (s.tasteSet() ? openDishes(s, { onSaved: refresh }) : openTaste(s, { onSaved: refresh })), 50);
+        if (params?.toString?.()) window.history.replaceState(null, '', '#/angebote');
+        draw();
+      },
+      hide() { visible = false; },
+      destroy() { for (const off of offs) off?.(); },
+    };
+  },
+};

@@ -1,17 +1,31 @@
 // Kartenmotor der Weltkarte: Kugel, Kameraflüge, Berge in 3D, Umkreis, Nadeln. Kennt keine Reisedaten.
-import { worldStyle, repaint, placesGeo, namesGeo, bordersGeo } from './style.js';
+import { worldStyle, repaint, placesGeo, namesGeo, bordersGeo, PALETTES } from './style.js';
 import { distanceKm, circle, zoomFor, globeZoom } from './geo.js';
 
 const BASE = new URL('../../../../', import.meta.url).href;
 const rad = Math.PI / 180;
 
+// Satellitenbilder von EOX (Sentinel-2 cloudless, frei für private Nutzung). Einzelne Bilder kommen manchmal erst beim zweiten Mal
+const satUrl = (z, x, y, year) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${year}_3857/default/g/${z}/${y}/${x}.jpg`;
+async function satTile({ url }, abort) {
+  const [z, x, y] = url.split('/').slice(-3);
+  for (let n = 0; ; n++) {
+    try {
+      const r = await fetch(satUrl(z, x, y, n < 2 ? 2025 : 2024), { signal: abort.signal });
+      if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return { data: await r.arrayBuffer() };
+      throw new Error(`Satellit ${r.status}`);
+    } catch (e) { if (abort.signal.aborted || n > 1) throw e; await new Promise((ok) => { setTimeout(ok, 450 + n * 900); }); }
+  }
+}
+
 let lib = null;
+const equip = (gl) => { gl.addProtocol('satellit', satTile); gl.setMaxParallelImageRequests?.(24); return gl; };
 function loadLib() {
-  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  if (window.maplibregl) return Promise.resolve(equip(window.maplibregl));
   lib ||= new Promise((ok, no) => {
     const s = document.createElement('script');
     s.src = `${BASE}vendor/maplibre-gl.js`;
-    s.onload = () => (window.maplibregl ? ok(window.maplibregl) : no(new Error('Karte')));
+    s.onload = () => (window.maplibregl ? ok(equip(window.maplibregl)) : no(new Error('Karte')));
     s.onerror = () => { lib = null; no(new Error('Die Karte konnte nicht geladen werden.')); };
     document.head.append(s);
   });
@@ -46,20 +60,22 @@ function drawStars() {
   return `url(${c.toDataURL()})`;
 }
 
-export async function createWorld(el, { palette = 'natur', threeD = true, calm = false, onTap, onMove, onGrab, onSlow, onError } = {}) {
+export async function createWorld(el, { palette = 'satellit', threeD = true, calm = false, ratio = 3, onTap, onMove, onGrab, onSlow, onRatio, onError } = {}) {
   const [gl] = await Promise.all([loadLib(), loadFonts()]);
   const size = () => ({ w: el.clientWidth, h: el.clientHeight });
   const homeCam = () => { const { w, h } = size(); const lat = 30; return { center: [8, lat], zoom: globeZoom(Math.min(w * 0.43, h * 0.31), h, lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: Math.round(h * 0.07), left: 0, right: 0 } }; };
   const cam = homeCam();
+  const dpr = window.devicePixelRatio || 1; const data = navigator.connection || {}; const thrifty = Boolean(data.saveData) || /2g/.test(data.effectiveType || '');
+  let flat = Boolean(PALETTES[palette]?.flat);
   const map = new gl.Map({
-    container: el, style: worldStyle({ base: BASE, palette }), center: cam.center, zoom: cam.zoom, minZoom: Math.min(cam.zoom - 0.5, 0.4), maxZoom: 17.5, maxPitch: 72,
-    attributionControl: false, pixelRatio: Math.min(window.devicePixelRatio || 1, calm ? 1.5 : 2), fadeDuration: calm ? 0 : 260, maxTileCacheSize: 80, renderWorldCopies: false,
+    container: el, style: worldStyle({ base: BASE, palette, fine: dpr > 1.4 && !thrifty }), center: cam.center, zoom: cam.zoom, minZoom: Math.min(cam.zoom - 0.5, 0.4), maxZoom: 17.5, maxPitch: 72,
+    attributionControl: false, pixelRatio: Math.min(dpr, 3, ratio), fadeDuration: calm ? 0 : 260, maxTileCacheSize: 80, renderWorldCopies: false,
     canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' }, dragRotate: true, pitchWithRotate: true, touchPitch: true, clickTolerance: 6, locale: { 'Map.Title': 'Weltkarte. Tippen öffnet einen Ort.' },
   });
   map.setPadding(cam.padding);
   map.touchZoomRotate?.enableRotation?.();
   // Bei Weltsicht von oben schauen, erst nah darf man kippen
-  map.transformCameraUpdate = ({ zoom, pitch }) => (pitch > 0 && zoom < 6.2 ? { pitch: Math.min(pitch, Math.max(0, (zoom - 4.2) * 36)) } : {});
+  map.transformCameraUpdate = ({ zoom, pitch }) => (pitch > 0 && flat ? { pitch: 0 } : pitch > 0 && zoom < 6.2 ? { pitch: Math.min(pitch, Math.max(0, (zoom - 4.2) * 36)) } : {});
   // Rand der Kugel: Schatten, Lufthülle und Weltraum. Verdeckt auch Namen, die über den Rand ragen
   const space = document.createElement('div'); space.className = 'wk-space'; space.style.setProperty('--stars', drawStars()); map.getCanvas().after(space);
   let spaceKey = '';
@@ -75,20 +91,50 @@ export async function createWorld(el, { palette = 'natur', threeD = true, calm =
   map.on('styleimagemissing', (e) => { if (!map.hasImage(e.id)) map.addImage(e.id, drawIcon(e.id), { pixelRatio: 3 }); });
 
   let alive = true; let world = true; let touched = 0; let spinning = !calm; let list = [];
-  let planetOk = false; let fellBack = false;
+  let planetOk = false; let fellBack = false; let satOk = 0; let satBad = 0; let photos = true;
   const run = (f) => { if (alive) try { f(); } catch (e) { console.warn('Weltkarte:', e.message); } };
   const ready = new Promise((ok) => { if (map.isStyleLoaded()) ok(); else map.once('style.load', ok); });
 
   const loaded = loadGeo().then(async (g) => { await ready; run(() => { list = g.list; map.getSource('names').setData(g.names); map.getSource('borders').setData(g.borders); map.getSource('places').setData(g.places); }); }).catch(() => onError?.('names'));
 
-  // Fällt der Kartendienst aus, zeigen wir unsere eigene Ortsliste auch nah
-  map.on('data', (e) => { if (e.sourceId === 'planet' && e.tile) planetOk = true; });
+  // Fällt der Kartendienst aus, zeigen wir unsere eigene Ortsliste auch nah. Ohne Satellitenbilder hilft die gezeichnete Karte aus
+  map.on('data', (e) => { if (!e.tile) return; if (e.sourceId === 'planet') planetOk = true; else if (e.sourceId === 'satellit') satOk++; });
   map.on('error', (e) => {
-    if (e.sourceId === 'planet' && !planetOk && !fellBack && map.getZoom() > 4) {
-      fellBack = true;
-      run(() => { map.setLayerZoomRange('ort', 0, 24); map.setFilter('ort', ['<=', ['get', 'a'], ['+', ['zoom'], 0.35]]); map.setPaintProperty('grund', 'background-color', ['interpolate', ['linear'], ['zoom'], 5, '#1f6a92', 6, '#1f6a92']); map.setPaintProperty('erde', 'raster-opacity', 1); });
-      onError?.('planet');
-    }
+    if (e.sourceId === 'planet' && !planetOk && !fellBack && (flat || map.getZoom() > 4)) { fellBack = true; run(alone); onError?.('planet'); }
+    if (e.sourceId === 'satellit' && photos && ++satBad > 7 && satBad > satOk * 0.6) { photos = false; setLook(palette); onError?.('satellit'); }
+  });
+  function alone() {
+    map.setLayerZoomRange('ort', 0, 24); map.setFilter('ort', ['<=', ['get', 'a'], ['+', ['zoom'], 0.35]]); map.setPaintProperty('grund', 'background-color', '#1f6a92');
+    map.setLayoutProperty('erde', 'visibility', 'visible'); map.setPaintProperty('erde', 'raster-opacity', 1);
+  }
+
+  // ---------- Ansicht wechseln: Satellit, Natur, Schlicht (flach, ohne Berge) oder Grau ----------
+  function setLook(next) {
+    palette = PALETTES[next] ? next : 'satellit'; flat = Boolean(PALETTES[palette].flat);
+    run(() => repaint(palette, photos).forEach((l) => {
+      if (!map.getLayer(l.id)) return;
+      map.setLayoutProperty(l.id, 'visibility', l.visible ? 'visible' : 'none'); map.setLayerZoomRange(l.id, l.min, l.max); l.paint.forEach(([k, val]) => map.setPaintProperty(l.id, k, val));
+    }));
+    if (fellBack) run(alone);
+    if (flat) { terrain(false, 420); if ((map.getPitch() > 0 || map.getBearing()) && !map.isMoving()) map.easeTo({ pitch: 0, bearing: 0, duration: calm ? 1 : 500, essential: true }); }
+  }
+
+  // ---------- Schärfe: immer die volle Auflösung des Handys. Ist es zu langsam, zeichnen wir in Bewegung gröber und im Stand wieder scharf ----------
+  let beat = 0; let beats = []; let spent = 0;
+  const sharp = Math.min(dpr, 3); const quick = () => Math.min(dpr, ratio);
+  // Der offizielle Weg (setPixelRatio) würde eine laufende Fingerbewegung abbrechen. „now“: sofort neu zeichnen, sonst blitzt es kurz
+  function setRatio(r, now) {
+    if (!alive || Math.abs(r - map.getPixelRatio()) < 0.05) return; const { w, h } = size();
+    run(() => { map._overridePixelRatio = r; map._resizeCanvas(w, h, r); map.painter.resize(w, h, r); if (now) map.redraw(); else map.triggerRepaint(); });
+  }
+  map.on('movestart', () => { beat = 0; if (quick() < sharp) setRatio(quick()); });
+  map.on('idle', () => { if (quick() < sharp) requestAnimationFrame(() => { if (alive && !map.isMoving()) setRatio(sharp, true); }); });
+  map.on('render', () => {
+    const t = performance.now(); if (!map.isMoving()) { beat = 0; return; }
+    if (beat) { beats.push(t - beat); spent += t - beat; } beat = t;
+    if (spent < 2200 || beats.length < 8) return; // alle gut zwei Sekunden Bewegung einmal nachrechnen
+    const mid = beats.sort((a, b) => a - b)[beats.length >> 1]; beats = []; spent = 0;
+    if (mid > 45 && quick() > 1.3) { ratio = quick() > 2 ? 2 : quick() > 1.5 ? 1.5 : 1.25; requestAnimationFrame(() => { if (alive && map.isMoving()) setRatio(quick(), true); }); onRatio?.(ratio); }
   });
 
   // ---------- Berge in 3D: wachsen beim Ankommen aus der Karte ----------
@@ -96,7 +142,7 @@ export async function createWorld(el, { palette = 'natur', threeD = true, calm =
   function terrain(on, ms = 1100) {
     if (!alive || !map.isStyleLoaded() && !map.getSource('heights3d')) return;
     cancelAnimationFrame(growId);
-    const goal = on && threeD ? 1.45 : 0;
+    const goal = on && threeD && !flat ? 1.45 : 0;
     if (goal && !map.getTerrain()) { run(() => map.setTerrain({ source: 'heights3d', exaggeration: 0.01 })); tall = 0.01; }
     if (!map.getTerrain() || Math.abs(goal - tall) < 0.01) return;
     const start = tall; const t0 = performance.now(); const time = calm ? 1 : ms;
@@ -187,10 +233,10 @@ export async function createWorld(el, { palette = 'natur', threeD = true, calm =
   // ---------- Kamera ----------
   const PITCH = [[1, 60], [10, 58], [20, 54], [30, 50], [50, 42], [1e9, 30]];
   function placeCam(c, k, view) {
-    const left = view.left || 0; const w = size().w - left; const flat = !threeD;
-    const pitch = flat ? 0 : PITCH.find(([m]) => k <= m)[1];
+    const left = view.left || 0; const w = size().w - left; const above = !threeD || flat; // von oben statt schräg
+    const pitch = above ? 0 : PITCH.find(([m]) => k <= m)[1];
     const room = view.bottom - view.top;
-    const px = Math.min(w * (flat ? 0.38 : 0.41), (room / 2) * (flat ? 0.88 : 1.12));
+    const px = Math.min(w * (above ? 0.38 : 0.41), (room / 2) * (above ? 0.88 : 1.12));
     return { center: [c.lon, c.lat], zoom: zoomFor(Math.max(k, 1.6), px, c.lat), pitch, padding: { top: view.top, bottom: size().h - view.bottom, left, right: 0 } };
   }
   // Das Gelände hebt sich beim Laden, dabei rutscht der Ort aus der Mitte: nachführen, solange niemand die Karte anfasst
@@ -215,19 +261,19 @@ export async function createWorld(el, { palette = 'natur', threeD = true, calm =
     const ms = calm ? 1 : first ? Math.min(4200, 2300 + far * 0.22) : Math.min(3200, 1200 + far * 1.4);
     if (first) terrain(false, 1);
     pulse(c, calm ? 0 : ms * 0.72);
-    let frames = 0; const count = () => { frames++; }; map.on('render', count);
-    map.flyTo({ ...to, bearing: threeD && !calm ? (first ? -18 : map.getBearing() + 24) : 0, duration: ms, curve: 1.5, essential: true, easing: easeInOut });
-    return new Promise((ok) => { let done = false; const end = () => { if (done) return; done = true; map.off('render', count); if (!calm && ms > 1000 && frames / (ms / 1000) < 13) onSlow?.(); terrain(true); setTimeout(() => settle().then(ok), calm ? 60 : 1150); }; map.once('moveend', end); setTimeout(end, ms + 1500); });
+    let frames = 0; const fine = quick() > 2; const count = () => { frames++; }; map.on('render', count);
+    map.flyTo({ ...to, bearing: threeD && !flat && !calm ? (first ? -18 : map.getBearing() + 24) : 0, duration: ms, curve: 1.5, essential: true, easing: easeInOut });
+    return new Promise((ok) => { let done = false; const end = () => { if (done) return; done = true; map.off('render', count); if (!calm && ms > 1000 && frames / (ms / 1000) < 13 && !fine) onSlow?.(); terrain(true); setTimeout(() => settle().then(ok), calm ? 60 : 1150); }; map.once('moveend', end); setTimeout(end, ms + 1500); });
   }
   // Nach der Landung langsam um den Ort schwenken, bis jemand die Karte anfasst
-  function orbit() { if (calm || !threeD || map.isMoving()) return; map.easeTo({ bearing: map.getBearing() + 30, duration: 11000, easing: (t) => t * (2 - t), essential: false }); }
+  function orbit() { if (calm || !threeD || flat || map.isMoving()) return; map.easeTo({ bearing: map.getBearing() + 30, duration: 11000, easing: (t) => t * (2 - t), essential: false }); }
   function reframe(c, k, view, ms = 800) { target(c, view); map.easeTo({ ...placeCam(c, k, view), duration: calm ? 1 : ms, essential: true }); setTimeout(() => terrain(true), calm ? 0 : ms * 0.5); setTimeout(() => settle(), calm ? 80 : ms + 700); }
   function goHome() {
     world = true; aim = null; touched = performance.now(); setArea(null); setHot(null); dots = clear(dots); terrain(false, 500);
     const h = homeCam(); map.flyTo({ ...h, center: [map.getCenter().lng, h.center[1]], duration: calm ? 1 : 2200, curve: 1.3, essential: true });
   }
   function zoomBy(d) { touched = performance.now(); map.easeTo({ zoom: Math.min(17, map.getZoom() + d), duration: calm ? 1 : 420, essential: true }); }
-  function goCloser(p, z) { touched = performance.now(); pulse(p); map.flyTo({ center: [p.lon, p.lat], zoom: z, pitch: threeD && z > 7 ? 45 : 0, duration: calm ? 1 : 1500, essential: true }); if (z > 7) map.once('moveend', () => terrain(true)); }
+  function goCloser(p, z) { touched = performance.now(); pulse(p); map.flyTo({ center: [p.lon, p.lat], zoom: z, pitch: threeD && !flat && z > 7 ? 45 : 0, duration: calm ? 1 : 1500, essential: true }); if (z > 7) map.once('moveend', () => terrain(true)); }
 
   // ---------- Langsam drehen, solange niemand tippt ----------
   let last = 0; let spinId = 0;
@@ -273,7 +319,7 @@ export async function createWorld(el, { palette = 'natur', threeD = true, calm =
   return {
     map, ready, loaded, places: () => list, openPlace, orbit, reframe, goHome, zoomBy, goCloser, setArea, setDots, setHot, setPins, pulse, nearest,
     elevation: (p) => { try { const t = map.terrain; const e = t.getElevationForLngLatZoom(new gl.LngLat(p.lon, p.lat), map.transform.tileZoom); return e ? Math.round(e / t.exaggeration) : null; } catch { return null; } },
-    setPalette(p) { run(() => repaint(p).forEach(([l, k, v]) => map.getLayer(l) && map.setPaintProperty(l, k, v))); },
+    setLook,
     set3d(on) { threeD = on; if (!on) terrain(false, 500); },
     setCalm(on) { calm = on; spinning = !on; },
     destroy() { alive = false; cancelAnimationFrame(spinId); cancelAnimationFrame(growId); cancelAnimationFrame(areaId); ro.disconnect(); map.remove(); },

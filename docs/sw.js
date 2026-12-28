@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v2.8.0';
+const VERSION = 'zuhause-v3.0.0';
 const KEEP = ['zuhause-share', 'zuhause-karte', 'zuhause-erde']; // Geteiltes, gemerkte Orte und die Erdkugel überleben Updates
 const SHELL = [
   './',
@@ -28,6 +28,14 @@ const SHELL = [
   'js/modules/shopping/bulk.js',
   'js/modules/shopping/trip.js',
   'js/modules/shopping/templates.js',
+  'js/modules/angebote/angebote.js',
+  'js/modules/angebote/stand.js',
+  'js/modules/angebote/geschmack.js',
+  'js/modules/angebote/gericht.js',
+  'js/modules/angebote/vorlieben.js',
+  'js/modules/angebote/gerichte.js',
+  'js/modules/angebote/gerichte-liste.js',
+  'js/modules/angebote/waren.js',
   'js/modules/kitchen/kitchen.js',
   'js/modules/kitchen/plates.js',
   'js/modules/heute/heute.js',
@@ -61,6 +69,10 @@ const SHELL = [
   'data/places.json',
   'data/names.json',
   'data/borders.json',
+  'data/ansicht/satellit.webp',
+  'data/ansicht/natur.webp',
+  'data/ansicht/schlicht.webp',
+  'data/ansicht/grau.webp',
   'js/modules/wir/wir.js',
   'js/modules/wir/common.js',
   'js/modules/wir/calendar.js',
@@ -185,20 +197,62 @@ function match(cache, request) {
 }
 
 // ---------- Push ----------
-self.addEventListener('push', (event) => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() }; }
-  const title = data.title || 'Zuhause';
-  const options = {
+// Preis-Alarme bringen ihren Text mit. Die Einkaufsliste und der Prospekt wecken nur: Dann fragt das Handy selbst
+// in eurer Datenbank nach, was es anzeigen soll. So läuft kein Text über Google oder Apple.
+try { self.window = self; importScripts('config.js'); } catch { /* ohne Einstellungen bleibt der allgemeine Text */ }
+
+self.addEventListener('push', (event) => { event.waitUntil(onPush(event)); });
+
+async function onPush(event) {
+  if (event.data) {
+    let data;
+    try { data = event.data.json(); } catch { data = { body: event.data.text() }; }
+    return show(data);
+  }
+  await pause(1500); // oft kommen gleich mehrere Artikel hintereinander
+  const list = await askInbox();
+  const fresh = (list || []).filter((m) => m.fresh).slice(0, 3);
+  if (!fresh.length) return show(list?.[0] ? { ...list[0], silent: true } : { title: 'Zuhause', body: 'Es gibt etwas Neues in eurer App.', tag: 'neu' });
+  const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => c.visibilityState === 'visible');
+  const mustShow = !/Chrome|Chromium|Firefox/.test(self.navigator?.userAgent || ''); // Apple verlangt immer eine Mitteilung
+  for (const m of fresh) {
+    if (open && m.topic === 'einkauf' && !mustShow) open.postMessage({ type: 'notice', title: m.title, url: m.url }); // App ist offen: kleiner Hinweis reicht
+    else await show(m);
+  }
+}
+
+async function askInbox() {
+  const { supabaseUrl, supabaseKey } = self.ZUHAUSE_CONFIG || {};
+  const sub = await self.registration.pushManager.getSubscription().catch(() => null);
+  if (!supabaseUrl || !supabaseKey || !sub) return null;
+  for (const wait of [0, 2000, 4000]) { // frisch geweckt ist das Netz manchmal noch nicht da
+    await pause(wait);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 6000);
+    try {
+      const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/push_fetch`, {
+        method: 'POST', signal: stop.signal, headers: { apikey: supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_endpoint: sub.endpoint }),
+      });
+      if (res.ok) return await res.json();
+      if (res.status < 500) return null;
+    } catch { /* noch einmal */ } finally { clearTimeout(timer); }
+  }
+  return null;
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function show(data) {
+  return self.registration.showNotification(data.title || 'Zuhause', {
     body: data.body || '',
     icon: 'icons/icon-192.png',
     badge: 'icons/badge-96.png',
     tag: data.tag || undefined,
-    renotify: Boolean(data.tag),
+    renotify: Boolean(data.tag) && !data.silent,
+    silent: Boolean(data.silent) || undefined,
     data: { url: data.url || './' },
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
-});
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

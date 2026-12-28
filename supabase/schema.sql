@@ -265,7 +265,7 @@ end $$;
 -- Stand der Datenbank. Die App vergleicht ihn und bittet um ein Update, wenn er zu alt ist.
 create or replace function public.schema_version()
 returns int language sql immutable set search_path = ''
-as $$ select 24 $$;
+as $$ select 25 $$;
 
 create or replace function public.bump_api_usage(p_month text, p_n int default 1)
 returns int
@@ -1169,3 +1169,331 @@ create policy blind_notes_own on public.blind_notes for all to authenticated
   using (created_by = auth.uid()) with check (created_by = auth.uid() and public.is_member(household_id));
 grant select, insert, update, delete on public.blind_notes to authenticated;
 grant all on public.blind_notes to service_role;
+
+
+-- =====================================================================
+-- 16. Version 3.0: Nachrichten zur Einkaufsliste, Prospekt mit Angeboten
+-- =====================================================================
+
+-- Zwei Erweiterungen, die Supabase kostenlos mitbringt: pg_net verschickt Nachrichten, pg_cron kennt die Uhrzeit.
+-- Lässt sich eine nicht einschalten, läuft alles andere weiter. Die App zeigt es unter „Mehr“ an.
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net: %', sqlerrm; end $$;
+do $$ begin create extension if not exists pg_cron; exception when others then raise notice 'pg_cron: %', sqlerrm; end $$;
+
+-- Kurzzeit-Ausweise für die Push-Dienste (Google, Apple …). Der Preiswächter stellt sie alle 3 Stunden neu aus,
+-- sie gelten 20 Stunden. So bleibt der private Schlüssel nur in GitHub.
+create table if not exists public.push_passes (
+  origin     text primary key check (origin ~ '^https://[a-z0-9.-]+$'),
+  header     text not null,
+  expires_at timestamptz not null
+);
+
+-- Wer ändert gerade die Einkaufsliste? Nur der erste Artikel einer Runde meldet sich.
+create table if not exists public.push_rounds (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  household_id uuid not null references public.households(id) on delete cascade,
+  list_id      uuid,
+  first_name   text not null default '',
+  first_kind   text not null default 'add' check (first_kind in ('add', 'remove', 'tick')),
+  others       int not null default 0,   -- weitere Artikel derselben Art in dieser Runde
+  changes      int not null default 1,
+  started_at   timestamptz not null default now(),
+  last_at      timestamptz not null default now()
+);
+
+-- Was dem Handy beim Wecken erzählt wird (die Push-Nachricht selbst ist leer)
+create table if not exists public.push_inbox (
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  topic        text not null check (topic in ('einkauf', 'prospekt', 'test')),
+  household_id uuid not null references public.households(id) on delete cascade,
+  actor        uuid,
+  message      jsonb,
+  requests     bigint[] not null default '{}',
+  at           timestamptz not null default now(),
+  primary key (user_id, topic)
+);
+alter table public.push_subscriptions add column if not exists fetched_at timestamptz;
+
+-- Der Wochenprospekt eures Marktes. Schreibt nur der Hintergrund-Job, lesen dürfen beide.
+create table if not exists public.leaflets (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  market       text not null check (market ~ '^[0-9]{3,9}$'),
+  week         text not null check (week ~ '^[0-9]{4}-[0-9]{2}$'),   -- Kalenderwoche, z. B. 2027-01
+  valid_from   date not null,
+  valid_to     date not null,
+  version      int not null default 1,
+  pages        int not null default 0,
+  source_url   text check (source_url is null or (char_length(source_url) <= 300 and source_url ~ '^https://')),
+  offers       jsonb not null default '[]'::jsonb check (jsonb_typeof(offers) = 'array' and pg_column_size(offers) < 400000),
+  notice       jsonb,
+  announced_at timestamptz,
+  checked_at   timestamptz not null default now(),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (household_id, market, week)
+);
+
+-- Wann wurde zuletzt nach dem Prospekt gesehen und was kam heraus? (für die Anzeige in der App)
+create table if not exists public.leaflet_status (
+  id           uuid not null default gen_random_uuid(),
+  household_id uuid primary key references public.households(id) on delete cascade,
+  market       text not null default '',
+  state        text not null default 'ok' check (state in ('ok', 'wait', 'missing', 'error')),
+  message      text not null default '' check (char_length(message) <= 300),
+  checked_at   timestamptz not null default now()
+);
+
+alter table public.push_passes enable row level security;   -- ohne Policies: nur für den Hintergrund
+alter table public.push_rounds enable row level security;
+alter table public.push_inbox  enable row level security;
+alter table public.leaflets    enable row level security;
+alter table public.leaflet_status enable row level security;
+revoke all on public.push_passes, public.push_rounds, public.push_inbox, public.leaflets, public.leaflet_status from anon, authenticated;
+grant select on public.leaflets, public.leaflet_status to authenticated;
+grant all on public.push_passes, public.push_rounds, public.push_inbox, public.leaflets, public.leaflet_status to service_role;
+drop policy if exists leaflets_select on public.leaflets;
+create policy leaflets_select on public.leaflets for select to authenticated using (public.is_member(household_id));
+drop policy if exists leaflet_status_select on public.leaflet_status;
+create policy leaflet_status_select on public.leaflet_status for select to authenticated using (public.is_member(household_id));
+drop trigger if exists leaflets_touch on public.leaflets;
+create trigger leaflets_touch before update on public.leaflets for each row execute function public.touch_updated_at();
+
+-- Weckt die Geräte des Haushalts. Rückgabe: Nummern der Anfragen (leer = niemand erreichbar)
+create or replace function public.push_send(p_household uuid, p_topic text, p_message jsonb, p_except uuid default null, p_only uuid default null)
+returns bigint[]
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  dev record;
+  ids bigint[] := '{}';
+  mine bigint[];
+  person uuid;
+begin
+  for person in
+    select distinct s.user_id
+      from public.push_subscriptions s
+      join public.members m on m.household_id = s.household_id and m.user_id = s.user_id
+      left join public.user_settings u on u.user_id = s.user_id
+     where s.household_id = p_household
+       and (p_except is null or s.user_id <> p_except)
+       and (p_only is null or s.user_id = p_only)
+       and (p_topic = 'test' or coalesce(u.settings #>> array['push', p_topic], 'true') <> 'false')
+  loop
+    mine := '{}';
+    for dev in
+      select s.endpoint, p.header
+        from public.push_subscriptions s
+        join public.push_passes p on p.origin = substring(s.endpoint from '^https://[^/]+') and p.expires_at > now() + interval '1 minute'
+       where s.household_id = p_household and s.user_id = person
+    loop
+      mine := mine || net.http_post(
+        url := dev.endpoint,
+        body := null::jsonb,
+        headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', dev.header, 'TTL', '7200', 'Urgency', 'high'),
+        timeout_milliseconds := 5000);
+    end loop;
+    if cardinality(mine) > 0 then
+      insert into public.push_inbox (user_id, topic, household_id, actor, message, requests, at)
+        values (person, p_topic, p_household, p_except, p_message, mine, clock_timestamp())
+        on conflict (user_id, topic) do update set household_id = excluded.household_id, actor = excluded.actor,
+          message = excluded.message, requests = excluded.requests, at = excluded.at;
+      ids := ids || mine;
+    end if;
+  end loop;
+  return ids;
+end $$;
+
+-- Einkaufsliste geändert: Beim ersten Artikel bekommt die andere Person eine Nachricht,
+-- danach ist Ruhe, bis eine Stunde lang nichts mehr geändert wurde.
+create or replace function public.shopping_items_push()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  who  uuid := auth.uid();
+  kind text;
+  r    public.push_rounds;
+begin
+  if who is null then return null; end if;
+  if tg_op = 'INSERT' then
+    if not new.checked and not new.deleted then kind := 'add'; end if;
+  elsif new.deleted and not old.deleted and not old.checked then kind := 'remove';
+  elsif new.checked and not old.checked and not new.deleted then kind := 'tick';
+  elsif not new.checked and not new.deleted and (old.checked or old.deleted) then kind := 'add';
+  end if;
+  if kind is null then return null; end if;
+
+  insert into public.push_rounds as p (user_id, household_id, list_id, first_name, first_kind)
+    values (who, new.household_id, new.list_id, new.name, kind)
+    on conflict (user_id) do update set
+      others       = case when p.last_at < now() - interval '1 hour' then 0 when p.first_kind = excluded.first_kind then p.others + 1 else p.others end,
+      changes      = case when p.last_at < now() - interval '1 hour' then 1 else p.changes + 1 end,
+      household_id = excluded.household_id,
+      list_id      = case when p.last_at < now() - interval '1 hour' then excluded.list_id else p.list_id end,
+      first_name   = case when p.last_at < now() - interval '1 hour' then excluded.first_name else p.first_name end,
+      first_kind   = case when p.last_at < now() - interval '1 hour' then excluded.first_kind else p.first_kind end,
+      started_at   = case when p.last_at < now() - interval '1 hour' then now() else p.started_at end,
+      last_at      = now()
+    returning * into r;
+  if r.changes = 1 then perform public.push_send(new.household_id, 'einkauf', null, who); end if;
+  return null;
+exception when others then
+  return null;   -- Eine Nachricht darf nie verhindern, dass ein Artikel gespeichert wird
+end $$;
+
+drop trigger if exists shopping_items_push_new on public.shopping_items;
+create trigger shopping_items_push_new after insert on public.shopping_items
+  for each row execute function public.shopping_items_push();
+drop trigger if exists shopping_items_push_change on public.shopping_items;
+create trigger shopping_items_push_change after update on public.shopping_items
+  for each row when (old.checked is distinct from new.checked or old.deleted is distinct from new.deleted)
+  execute function public.shopping_items_push();
+
+create or replace function public.push_shopping_text(p_actor uuid, p_household uuid)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  r     public.push_rounds;
+  who   text;
+  what  text;
+  list  text;
+begin
+  select * into r from public.push_rounds where user_id = p_actor and household_id = p_household;
+  if not found then return null; end if;
+  select nullif(trim(display_name), '') into who from public.members where household_id = p_household and user_id = p_actor;
+  who := coalesce(who, 'Jemand');
+  what := r.first_name || case when r.others > 0 then ' und ' || r.others || ' weitere' else '' end;
+  if (select count(*) from public.shopping_lists where household_id = p_household and not deleted) > 1 then
+    select ' (' || name || ')' into list from public.shopping_lists where id = r.list_id;
+  end if;
+  return jsonb_build_object('tag', 'einkauf', 'url', './#/einkauf' || coalesce('?liste=' || r.list_id, '')) || case r.first_kind
+    when 'tick' then jsonb_build_object('title', '🛒 ' || who || ' ist einkaufen', 'body',
+      what || case when r.others > 0 then ' sind' else ' ist' end || ' schon abgehakt. Fehlt noch etwas?')
+    when 'remove' then jsonb_build_object('title', '🛒 Nicht mehr auf der Liste: ' || what, 'body', who || ' hat aufgeräumt' || coalesce(list, '') || '.')
+    else jsonb_build_object('title', '🛒 Neu auf der Liste: ' || what, 'body', 'Eingetragen von ' || who || coalesce(list, '') || '.')
+  end;
+end $$;
+
+-- Das geweckte Handy fragt, was es anzeigen soll. Die Geräte-Adresse ist lang, zufällig und nur dem Gerät bekannt.
+create or replace function public.push_fetch(p_endpoint text)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  dev public.push_subscriptions;
+  m   public.push_inbox;
+  txt jsonb;
+  res jsonb := '[]'::jsonb;
+begin
+  if p_endpoint is null or char_length(p_endpoint) not between 40 and 2000 then return null; end if;
+  select * into dev from public.push_subscriptions where endpoint = p_endpoint for update;
+  if not found then return null; end if;
+  for m in select * from public.push_inbox i where i.user_id = dev.user_id and i.at > now() - interval '1 day' order by i.at desc loop
+    txt := case when m.topic = 'einkauf' then public.push_shopping_text(m.actor, m.household_id) else m.message end;
+    if txt is not null then
+      res := res || jsonb_build_array(txt || jsonb_build_object('topic', m.topic, 'fresh', dev.fetched_at is null or m.at > dev.fetched_at));
+    end if;
+  end loop;
+  update public.push_subscriptions set fetched_at = clock_timestamp() where endpoint = p_endpoint;
+  return res;
+end $$;
+
+-- Samstags um 8 Uhr: neuer Prospekt. Wird von pg_cron gerufen (zweimal, wegen Sommer- und Winterzeit).
+-- Ohne pg_cron schickt der Preiswächter die Nachricht bei seinem nächsten Lauf nach 8 Uhr.
+create or replace function public.push_leaflets()
+returns int language plpgsql security definer set search_path = ''
+as $$
+declare
+  l public.leaflets;
+  n int := 0;
+begin
+  if extract(hour from now() at time zone 'Europe/Berlin') <> 8 then return 0; end if;
+  for l in select * from public.leaflets where announced_at is null and notice is not null
+                and valid_from > (now() at time zone 'Europe/Berlin')::date for update skip locked loop
+    if cardinality(public.push_send(l.household_id, 'prospekt', l.notice)) > 0 then
+      update public.leaflets set announced_at = now() where id = l.id;
+      n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+do $$ begin
+  perform cron.schedule('zuhause-prospekt', '0 6,7 * * 6', 'select public.push_leaflets()');
+exception when others then raise notice 'Zeitplan: %', sqlerrm; end $$;
+
+-- Für „Mehr“: Ist alles bereit? Und eine echte Test-Nachricht an die eigenen Geräte.
+create or replace function public.push_status()
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  hh uuid;
+begin
+  if auth.uid() is null then return null; end if;
+  select household_id into hh from public.members where user_id = auth.uid() order by joined_at desc limit 1;
+  return jsonb_build_object(
+    'net', exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net'),
+    'cron', exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron'),
+    'mine', (select count(*) from public.push_subscriptions s where s.user_id = auth.uid()),
+    'ready', (select count(*) from public.push_subscriptions s join public.push_passes p
+                on p.origin = substring(s.endpoint from '^https://[^/]+') and p.expires_at > now() where s.user_id = auth.uid()),
+    'partner', (select count(*) from public.push_subscriptions s where s.household_id = hh and s.user_id <> auth.uid()));
+end $$;
+
+create or replace function public.push_test()
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  hh  uuid;
+  ids bigint[];
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet' using errcode = '42501'; end if;
+  select household_id into hh from public.members where user_id = auth.uid() order by joined_at desc limit 1;
+  if hh is null then return jsonb_build_object('sent', 0); end if;
+  if exists (select 1 from public.push_inbox where user_id = auth.uid() and topic = 'test' and at > now() - interval '10 seconds') then
+    return jsonb_build_object('sent', 0, 'wait', true);
+  end if;
+  ids := public.push_send(hh, 'test', jsonb_build_object('title', '🔔 Klappt!', 'tag', 'test', 'url', './#/mehr',
+    'body', 'So meldet sich die Einkaufsliste, wenn die andere Person etwas ändert.'), null, auth.uid());
+  return jsonb_build_object('sent', cardinality(ids));
+exception when undefined_function or invalid_schema_name then
+  return jsonb_build_object('sent', 0, 'error', 'pg_net');
+end $$;
+
+-- Was hat der Push-Dienst zum letzten Test gesagt? 201 = angenommen
+create or replace function public.push_test_result()
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  ids bigint[];
+  res jsonb;
+begin
+  select requests into ids from public.push_inbox where user_id = auth.uid() and topic = 'test';
+  if ids is null then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('status', r.status_code, 'error', left(coalesce(r.error_msg, r.content, ''), 200))), '[]'::jsonb)
+    into res from net._http_response r where r.id = any(ids);
+  return res;
+exception when others then
+  return '[]'::jsonb;
+end $$;
+
+revoke execute on function public.push_send(uuid, text, jsonb, uuid, uuid)  from public, anon, authenticated;
+revoke execute on function public.shopping_items_push()                    from public, anon, authenticated;
+revoke execute on function public.push_shopping_text(uuid, uuid)           from public, anon, authenticated;
+revoke execute on function public.push_leaflets()                          from public, anon, authenticated;
+revoke execute on function public.push_status()                            from public, anon;
+revoke execute on function public.push_test()                              from public, anon;
+revoke execute on function public.push_test_result()                       from public, anon;
+revoke execute on function public.push_fetch(text)                         from public;
+grant execute on function public.push_status(), public.push_test(), public.push_test_result() to authenticated;
+grant execute on function public.push_fetch(text) to anon, authenticated;
+grant execute on function public.push_leaflets() to service_role;
+
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'leaflets') then
+    alter publication supabase_realtime add table public.leaflets;
+  end if;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'leaflet_status') then
+    alter publication supabase_realtime add table public.leaflet_status;
+  end if;
+end $$;

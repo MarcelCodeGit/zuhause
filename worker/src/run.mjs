@@ -8,9 +8,10 @@ import { bagInfo } from './sources/bags.mjs';
 import {
   decide, isExpired, buildNotification, buildGoalNotification, monthKey, startOfNextMonth, readConfig, isDigestTime, weekKey, buildDigest,
 } from './evaluate.mjs';
-import { createPusher } from './push.mjs';
+import { createPusher, issuePasses } from './push.mjs';
 import { isReminderTime, isDatesTime, sendReminders, runDates } from './wir.mjs';
 import { runLearn } from './learn.mjs';
+import { runLeaflets } from './prospekt.mjs';
 import { goalHits, newHits } from '../../docs/js/modules/travel/goals.js';
 
 export async function main({
@@ -28,6 +29,12 @@ export async function main({
   const send = injectedSend || createPusher({ publicKey: cfg.vapidPublicKey, privateKey: cfg.vapidPrivateKey, subject: cfg.vapidSubject });
 
   if (cfg.testPush) return sendTestPush(db, send, log);
+
+  // Zuerst, damit Nachrichten der Einkaufsliste auch bei einem Fehler weiter unten funktionieren
+  try { await issuePasses({ db, now, cfg, log }); } catch (e) { log(`⚠️  Sofort-Nachrichten übersprungen: ${e.message} (Tipp: supabase/schema.sql nach Updates erneut ausführen)`); }
+
+  // Prospekt vor den Preisen: braucht kein SerpApi und soll samstags vor 8 Uhr fertig sein
+  try { await runLeaflets({ db, send, now, log, cfg, rows, notifyUser, fetchImpl }); } catch (e) { log(`⚠️  Prospekt übersprungen: ${e.message} (Tipp: supabase/schema.sql nach Updates erneut ausführen)`); }
 
   const code = await checkWatches({ cfg, db, fetchImpl, send, now, log });
   // Sonntags ab 17 Uhr: Wochenrückblick für Haushalte, die ihn eingeschaltet haben

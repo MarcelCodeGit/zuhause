@@ -1,5 +1,5 @@
 // „Anschaffungen“: Dinge für die Wohnung, die man nicht im Supermarkt kauft – Must-have und Wishlist.
-// Eigener Bereich ohne Tab; Umschalter „Alltag | Anschaffungen“ oben im Einkauf.
+// Eigener Bereich ohne Tab; Umschalter „Alltag | Angebote | Anschaffungen“ oben im Einkauf.
 import { homeArt, homeEmoji, svg } from '../../art.js';
 import { h, icon, toast, openSheet, confirmDialog, todayISO, fill } from '../../ui.js';
 
@@ -38,9 +38,9 @@ export function totals(items, year) {
 }
 
 export function switcher(ctx, active) {
+  const tab = (id, label, to) => h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === id), onclick: () => active !== id && ctx.navigate(to) }, label);
   return h('div', { class: 'segmented shop-switch', role: 'tablist', 'aria-label': 'Einkauf' },
-    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'alltag'), onclick: () => active !== 'alltag' && ctx.navigate('#/einkauf') }, 'Alltag'),
-    h('button', { type: 'button', role: 'tab', 'aria-pressed': String(active === 'anschaffungen'), onclick: () => active !== 'anschaffungen' && ctx.navigate('#/anschaffungen') }, 'Anschaffungen'));
+    tab('alltag', 'Alltag', '#/einkauf'), tab('angebote', 'Angebote', '#/angebote'), tab('anschaffungen', 'Anschaffungen', '#/anschaffungen'));
 }
 
 export default {

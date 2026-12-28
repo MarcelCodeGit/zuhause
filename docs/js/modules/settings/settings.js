@@ -85,11 +85,17 @@ export default {
             inst === 'installed' ? null : h('button', { class: 'btn small', type: 'button', text: 'Installieren', onclick: () => installApp(ctx.appName) })),
           row('🔔', 'Benachrichtigungen', pushText(push, demo), pushButton(push, demo)),
           push === 'enabled'
-            ? row('🧪', 'Test', 'Zeigt sofort eine Beispiel-Benachrichtigung auf diesem Gerät.',
-              h('button', { class: 'btn small secondary', type: 'button', text: 'Testen', onclick: () => localTestNotification(ctx.appName).catch((e) => toast(e.message)) }))
+            ? row('🧪', 'Test', 'Schickt eine echte Nachricht über euren Server auf dein Gerät.',
+              h('button', { class: 'btn small secondary', type: 'button', text: 'Testen', onclick: (e) => testPush(e.currentTarget) }))
             : null,
           row('🔢', 'Zahl am App-Symbol', 'Zeigt, wie viele Artikel noch auf der Einkaufsliste stehen (iPhone & Windows; Android zeigt einen Punkt). Auf dem iPhone nur mit eingeschalteten Benachrichtigungen.', null),
         ),
+
+        // ----- Nachrichten (nur für diese Person) -----
+        h('div', { class: 'section-title', text: 'Nachrichten an dich' }),
+        h('div', { class: 'list' },
+          row('🛒', 'Einkaufsliste', `Wenn ${partnerName()} etwas einträgt, streicht oder einkauft. Nur beim ersten Artikel, danach ist Ruhe.`, pushSwitch('einkauf', 'Nachrichten zur Einkaufsliste')),
+          row('🏷️', 'Neuer Prospekt', 'Samstags um 8 Uhr: Angebote von eurer Liste und Ideen zum Kochen.', pushSwitch('prospekt', 'Nachricht zum neuen Prospekt'))),
 
         // ----- Konto -----
         h('div', { class: 'section-title', text: 'Konto' }),
@@ -103,7 +109,7 @@ export default {
           demo ? null : row('👋', 'Haushalt verlassen', 'Du siehst die gemeinsamen Daten dann nicht mehr.',
             h('button', { class: 'btn small danger', type: 'button', text: 'Verlassen', onclick: leave })),
         ),
-        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 2.8`),
+        h('p', { class: 'muted small', style: { textAlign: 'center', margin: '28px 0 0' } }, `${ctx.appName} · Version 3.0`),
       );
     }
 
@@ -137,11 +143,54 @@ export default {
       return box;
     }
 
+    // Eigene Nachrichten an/aus (user_settings.settings.push, an ist der Normalfall)
+    const mine = () => { const c = ctx.collection('user_settings'); return c.all().find((s) => s.user_id === ctx.user.id) || c.all().find((s) => !s.user_id) || null; };
+    const partnerName = () => (ctx.members || []).find((m) => m.user_id !== ctx.user.id)?.display_name || 'die andere Person';
+    function pushSwitch(topic, label) {
+      const box = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: mine()?.settings?.push?.[topic] !== false, 'aria-label': label });
+      box.addEventListener('change', () => {
+        const c = ctx.collection('user_settings');
+        const r = mine();
+        const push = { ...(r?.settings?.push || {}), [topic]: box.checked };
+        if (r) c.patch(r.id, { settings: { ...(r.settings || {}), push } });
+        else c.insert({ user_id: ctx.user.id, settings: { push } });
+        toast(box.checked ? 'Eingeschaltet' : 'Ausgeschaltet');
+      });
+      return box;
+    }
+
+    // Echte Nachricht über den Server schicken. Klappt das nicht, sagt die App, woran es liegt.
+    async function testPush(btn) {
+      btn.disabled = true;
+      const local = () => localTestNotification(ctx.appName).catch(() => {});
+      try {
+        const r = await ctx.backend.rpc('push_test');
+        if (r?.sent) {
+          toast('Unterwegs. Sie sollte gleich kommen.');
+          await new Promise((ok) => setTimeout(ok, 6000));
+          const answers = await ctx.backend.rpc('push_test_result').catch(() => []);
+          const bad = (answers || []).find((a) => !(a.status >= 200 && a.status < 300));
+          if (bad) toast(`Der Push-Dienst hat abgelehnt (${bad.status || 'keine Antwort'}). ${String(bad.error || '').slice(0, 90)}`, { duration: 12000 });
+        } else if (r?.wait) toast('Gerade eben schon geschickt. Kurz warten.');
+        else {
+          const st = await ctx.backend.rpc('push_status').catch(() => null);
+          await local();
+          toast(!st?.net ? 'Das war nur ein Beispiel vom Gerät: In Supabase fehlt „pg_net“. Bitte schema.sql noch einmal ausführen.'
+            : !st.mine ? 'Das war nur ein Beispiel vom Gerät: Bitte Benachrichtigungen einmal aus- und wieder einschalten.'
+              : 'Das war nur ein Beispiel vom Gerät. Echte Nachrichten gehen nach dem nächsten Lauf des Preiswächters, spätestens in 3 Stunden.', { duration: 12000 });
+        }
+      } catch (e) {
+        await local();
+        toast(e.network ? 'Offline. Das war nur ein Beispiel vom Gerät.' : 'Das war nur ein Beispiel vom Gerät: Bitte zuerst schema.sql in Supabase ausführen.', { duration: 9000 });
+      }
+      btn.disabled = false;
+    }
+
     function pushText(state, demo) {
       if (demo) return 'Im Demo-Modus nicht verfügbar.';
       return {
-        enabled: 'An – Preis-Alarme kommen auf dieses Gerät.',
-        off: 'Aus – für Preis-Alarme einschalten.',
+        enabled: 'An. Alle Nachrichten kommen auf dieses Gerät.',
+        off: 'Aus. Für Preis-Alarme, Einkaufsliste und Prospekt einschalten.',
         denied: 'Blockiert – in den Geräte-Einstellungen für diese App erlauben.',
         'ios-install': 'Auf dem iPhone erst die App installieren und vom Home-Bildschirm öffnen.',
         'not-configured': 'Noch nicht eingerichtet (vapidPublicKey in config.js).',
@@ -202,6 +251,7 @@ export default {
     const offHousehold = ctx.onHouseholdChange(render);
     const offInstall = onInstallChange(render);
     await render();
+    ctx.collectionReady('user_settings').then(() => render());
     return {
       show() { render(); },
       destroy() { offHousehold(); offInstall(); },

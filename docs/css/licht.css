@@ -336,3 +336,41 @@ input.switch:checked { background: var(--ink); }
 /* ---------- Bucket List: Preis am Reiseziel (2.8) ---------- */
 .bc-price { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px; border: 0; border-radius: 18px; background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .bc-price .grow { flex: 1; min-width: 0; } .bc-price b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; } .bc-price small { display: block; margin-top: 1px; font-size: 13.5px; line-height: 1.35; color: var(--ink-2); } .bc-now { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; } .bc-price > .icon { flex: none; color: var(--ink-2); }
 .bc-actions .btn { margin-left: auto; } .bc-actions .chip-btn { display: inline-flex; align-items: center; gap: 6px; } .bc-actions .chip-btn .icon svg { width: 17px; height: 17px; display: block; }
+
+/* ---------- Angebote ---------- */
+.an-weeks { margin-bottom: 14px; }
+.an-head { display: flex; align-items: center; gap: 12px; margin: 0 4px 4px; } .an-head .grow { display: grid; gap: 1px; min-width: 0; } .an-head strong { font-size: 19px; font-weight: 500; letter-spacing: -.025em; } .an-head span span { font-size: 14px; color: var(--ink-2); }
+.an-head .chip-btn { flex: none; text-decoration: none; background: var(--surface); } .an-head .chip-btn .icon { width: 16px; height: 16px; color: var(--ink-2); }
+.angebote > .section-title { margin: 26px 4px 10px; }
+.an-none { margin: 14px 4px 0; }
+.an-row { padding-right: 8px; gap: 4px; } .an-row > .icon-btn { flex: none; background: var(--surface-2); width: 40px; height: 40px; } .an-row > .icon-btn .icon { width: 18px; height: 18px; }
+.an-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; min-height: 48px; }
+.an-open .grow, .an-idea .grow { display: grid; gap: 1px; min-width: 0; } .an-open .title, .an-idea .title { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; } .an-open .sub, .an-idea .sub { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.an-open .sub { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.an-open > .emoji { flex: none; width: 34px; font-size: 26px; text-align: center; } .an-open > .art svg, .an-offer .art svg { filter: drop-shadow(0 0 1px rgba(20, 22, 23, .4)); }
+.an-price { flex: none; display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; max-width: 96px; } .an-price strong { font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; } .an-price s, .an-price small { font-size: 12.5px; color: var(--ink-2); } .an-bonus { white-space: nowrap; }
+.an-ideas { display: grid; gap: 10px; }
+.an-idea { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 16px 18px; border: 0; border-radius: 28px; background: var(--surface); box-shadow: var(--shadow); color: inherit; text-align: left; }
+.an-idea > .emoji { flex: none; font-size: 34px; line-height: 1.15; } .an-idea .title { font-size: 18px; letter-spacing: -.02em; }
+.an-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .an-tags .pill { font-size: 12.5px; } .an-tags .pill.deal { background: var(--light-soft); color: var(--deal); }
+.an-acts { margin-top: 12px; } .an-acts .chip-btn { background: var(--surface); min-height: 44px; padding: 0 14px; font-size: 14.5px; }
+.an-ask { display: grid; gap: 8px; } .an-ask strong { font-size: 20px; font-weight: 500; letter-spacing: -.03em; } .an-ask p { margin: 0 0 8px; color: var(--ink-2); }
+.an-all { margin-top: 12px; } .an-group { border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); } .an-group + .an-group { margin-top: 8px; } .an-group .list { box-shadow: none; background: none; }
+.an-group > summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 18px; cursor: pointer; list-style: none; font-weight: 500; } .an-group > summary::-webkit-details-marker { display: none; } .an-group > summary .emoji { width: 26px; font-size: 22px; text-align: center; }
+.an-group > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0 2px; border: solid var(--ink-2); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); transition: transform .2s; } .an-group[open] > summary::after { transform: translateY(4px) rotate(-135deg); }
+.an-n { font-size: 14px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.an-hidden { width: 100%; justify-content: center; color: var(--ink-2); font-size: 14.5px; }
+.an-foot { margin: 22px 4px 0; }
+.an-offer { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 12px; } .an-offer .emoji { font-size: 52px; } .an-offer .an-price { max-width: none; } .an-offer .an-price strong { font-size: 40px; font-weight: 500; letter-spacing: -.045em; line-height: 1.05; } .an-offer .an-price s, .an-offer .an-price small { font-size: 15px; }
+.an-facts { margin: 0 0 4px; color: var(--ink-2); }
+.an-ing { list-style: none; margin: 0; padding: 0 16px; border-radius: 22px; background: var(--surface-2); } .an-ing li { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 0; } .an-ing li + li { border-top: 1px solid var(--line-strong); } .an-ing small { display: block; font-size: 13px; color: var(--ink-2); line-height: 1.3; } .an-ing .pill { flex: none; } .an-ing .pill.ok { background: var(--surface); }
+.an-steps { margin: 0 0 18px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; } .an-steps li::marker { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.an-part { margin: 0 0 24px; } .an-part h3 { font-size: 18px; margin: 0 0 4px; } .an-part .hint { margin: 0 0 10px; } .an-part > .chip-row, .an-part > .segmented { margin-top: 10px; } .an-part > .input { margin-top: 12px; }
+.an-count { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px; background: var(--surface); }
+.an-dishes { margin-top: 12px; } .an-dishes .an-group { background: var(--surface-2); box-shadow: none; } .an-dish { padding-right: 6px; gap: 0; } .an-dish .icon-btn { flex: none; width: 42px; height: 44px; background: none; } .an-dish .icon-btn .icon { width: 19px; height: 19px; color: var(--ink-2); } .an-dish .icon-btn[aria-pressed="true"] svg { fill: currentColor; } .an-dish .icon-btn[aria-pressed="true"] .icon { color: var(--ink); }
+.an-dish.out .title { text-decoration: line-through; color: var(--ink-2); font-weight: 400; } .an-dish.out .emoji { opacity: .4; }
+.an-day { gap: 12px; } .an-day.off .title { color: var(--ink-2); text-decoration: line-through; } .an-day .icon-btn { flex: none; }
+.tile .t-deal { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 9px; background: var(--light); color: var(--on-light); font-size: 12px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
+/* Drei Reiter plus „Einkaufen“: auf schmalen Handys ohne Symbol, ganz schmal nur das Symbol */
+@media (max-width: 440px) { .shop-switch { gap: 14px; } .shop-switch button { font-size: 14.5px; } .shop-switch .trip-btn { padding: 0 13px; font-size: 14.5px; } .shop-switch .trip-btn .icon { display: none; } }
+@media (max-width: 379px) { .shop-switch .trip-btn { width: 44px; padding: 0; justify-content: center; } .shop-switch .trip-btn .icon { display: block; } .shop-switch .trip-btn > span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

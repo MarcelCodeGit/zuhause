@@ -196,6 +196,7 @@ function renderShell() {
       if (id === 'einkauf') setAppBadge(count);
     },
     reportError(e) {
+      if (['PGRST205', '42P01'].includes(e?.code)) return; // Tabelle fehlt noch: Das Banner „Datenbank-Update nötig“ erklärt es
       toast(e?.network ? 'Offline – wird später übertragen.' : (e?.message || 'Da ist etwas schiefgelaufen.'));
     },
     collection(table) {
@@ -397,6 +398,11 @@ function registerServiceWorker() {
     if (e.data?.type === 'navigate' && e.data.url) {
       const url = new URL(e.data.url, location.href);
       if (url.hash) navigate(url.hash);
+    }
+    // Die andere Person ändert gerade die Einkaufsliste, während die App offen ist
+    if (e.data?.type === 'notice' && e.data.title && !location.hash.startsWith('#/einkauf')) {
+      const { hash } = new URL(e.data.url || './', location.href);
+      toast(e.data.title, hash ? { actionLabel: 'Ansehen', duration: 6000, onAction: () => navigate(hash) } : { duration: 5000 });
     }
   });
 }

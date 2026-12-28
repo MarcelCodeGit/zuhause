@@ -49,3 +49,29 @@ test('Schlüssel aus vapid.html werden von web-push akzeptiert und verschlüssel
   assert.equal(claims.aud, 'https://web.push.apple.com');
   assert.equal(claims.sub, 'https://max.github.io/zuhause/');
 });
+
+test('Kurzzeit-Ausweise: je Push-Dienst einer, gültig signiert, keine fremden Adressen', async () => {
+  const { fakeDb } = await import('./helpers.mjs');
+  const { issuePasses, serviceOrigin } = await import('../src/push.mjs');
+  const { publicKey, privateKey } = await keysLikeVapidPage();
+  const db = fakeDb({ push_subscriptions: [
+    { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' }, { endpoint: 'https://fcm.googleapis.com/wp/def' },
+    { endpoint: 'https://web.push.apple.com/xyz' }, { endpoint: 'https://wns2-par02p.notify.windows.com/w/?token=1' },
+    { endpoint: 'https://boese.example.com/fcm.googleapis.com' }, { endpoint: 'https://fcm.googleapis.com.example.com/x' },
+  ] });
+  const now = () => new Date();
+  const n = await issuePasses({ db, now, cfg: { vapidPublicKey: publicKey, vapidPrivateKey: privateKey, vapidSubject: 'https://max.github.io/zuhause/' }, log() {} });
+  assert.equal(n, 3);
+  assert.deepEqual(db.tables.push_passes.map((p) => p.origin).sort(), ['https://fcm.googleapis.com', 'https://web.push.apple.com', 'https://wns2-par02p.notify.windows.com']);
+  const pass = db.tables.push_passes.find((p) => p.origin === 'https://fcm.googleapis.com');
+  const [, jwt, key] = pass.header.match(/^vapid t=([^,]+), k=(.+)$/);
+  assert.equal(key, publicKey);
+  const [head, body, sig] = jwt.split('.');
+  const claims = JSON.parse(Buffer.from(body, 'base64url').toString());
+  assert.equal(claims.aud, 'https://fcm.googleapis.com');
+  assert.ok(claims.exp - Date.now() / 1000 < 24 * 3600 && claims.exp - Date.now() / 1000 > 19 * 3600);
+  const pub = await crypto.subtle.importKey('raw', Buffer.from(publicKey, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(sig, 'base64url'), Buffer.from(`${head}.${body}`)));
+  assert.equal(serviceOrigin('http://fcm.googleapis.com/x'), null);
+  assert.equal(serviceOrigin('https://fcm.googleapis.com:8443/x'), null);
+});

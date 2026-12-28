@@ -2,6 +2,7 @@
 // Kugel mit Suche, Preisen und Herzen. Ein Tipp öffnet einen Ort: Umkreis, zehn Bilder, Aktivitäten, fünf Orte in der Nähe.
 import { h, icon, toast, openSheet, store, fmtPrice, debounce, fill } from '../../../ui.js';
 import { createWorld } from './map.js';
+import { PALETTES } from './style.js';
 import { distanceKm } from './geo.js';
 import { KM, CATS, KIND_NAME, loadPlace, activities, mixed, nearby, choosePhotos, aboutPlace, findPlaces, islandOf } from './data.js';
 import { AIRPORTS, AIRPORT_POS } from '../airports.js';
@@ -11,6 +12,13 @@ import { travellers, isPast, placeOfAirport } from '../common.js';
 const KEY = 'zuhause:karte';
 const BOX = 'Weltkarte'; // Herzen liegen als Merkzettel in trip_spots, so sehen sie beide
 const WIDE = window.matchMedia('(min-width: 900px), (min-width: 640px) and (max-height: 540px)');
+// Ansichten der Karte: Name und ein Satz, was man bekommt
+const LOOKS = {
+  satellit: ['Satellit', 'Echte Bilder aus dem All, auch nah gestochen scharf.'],
+  natur: ['Natur', 'Sanft gezeichnet, mit Bergen und Tälern.'],
+  schlicht: ['Schlicht', 'Flach und hell, ohne Berge und Höhen. Braucht am wenigsten Daten.'],
+  grau: ['Grau', 'Ganz ruhig in Grautönen, mit Bergen.'],
+};
 const HEART = 'M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1Z';
 
 const plain = (s) => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
@@ -32,7 +40,9 @@ export function openWorldMap(opts) {
 }
 
 function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
-  const set = { palette: 'natur', threeD: true, calm: null, step: 2, hidden: [], last: [], ...store.get(KEY, {}) };
+  const { palette: old, ...kept } = store.get(KEY, {}); // bis 2.8 gab es nur die Farben „natur“ und „grau“
+  const set = { look: old === 'grau' ? 'grau' : 'satellit', threeD: true, calm: null, ratio: 3, step: 2, hidden: [], last: [], ...kept };
+  if (!LOOKS[set.look]) set.look = 'satellit';
   const save = () => store.set(KEY, { ...set, hidden: set.hidden.slice(-300), last: set.last.slice(0, 8) });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => set.calm ?? (still || (navigator.deviceMemory || 8) <= 2);
@@ -54,7 +64,7 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
   const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); back(); } };
 
   // ---------- Gerüst ----------
-  let world = null; let queued = null; let place = null; let data = null; let km = KM[set.step]; let loadId = 0; let visit = 0; let at = 'off';
+  let root = null; let world = null; let queued = null; let place = null; let data = null; let km = KM[set.step]; let loadId = 0; let visit = 0; let at = 'off';
   let cat = 'Alles'; let all = false; let shots = []; let hot = -1;
   const mapEl = h('div', { class: 'wk-map' });
   const round = (label, ic, onclick, cls = '') => h('button', { class: `wk-round ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }, typeof ic === 'string' ? icon(ic) : ic);
@@ -64,7 +74,8 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
   const zoom = h('div', { class: 'wk-zoom' }, round('Näher heran', 'plus', () => world?.zoomBy(1.1)), round('Weiter weg', 'minus', () => world?.zoomBy(-1.1)));
   const findBtn = h('button', { class: 'wk-find', type: 'button', onclick: openSearch }, icon('search'), 'Ort suchen, z. B. Paris');
   const quick = h('div', { class: 'wk-go' });
-  const credit = h('button', { class: 'wk-credit', type: 'button', onclick: openLook, text: '© OpenStreetMap, OpenFreeMap, Mapterhorn' });
+  const credit = h('button', { class: 'wk-credit', type: 'button', onclick: openLook });
+  const paintCredit = () => { const flat = PALETTES[set.look].flat; credit.textContent = `© ${flat ? '' : 'EOX, '}OpenStreetMap, OpenFreeMap${flat ? '' : ', Mapterhorn'}`; root?.setAttribute('data-look', set.look); };
   const foot = h('div', { class: 'wk-foot' }, findBtn, quick);
 
   const nameEl = h('h2', { tabindex: '-1' }); const subEl = h('p', { class: 'wk-sub' });
@@ -91,7 +102,7 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
   const hits = h('div', { class: 'wk-hits' });
   const search = h('div', { class: 'wk-search', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ort suchen', hidden: true }, h('div', { class: 'wk-sbar' }, icon('search'), input, h('button', { type: 'button', text: 'Abbrechen', onclick: () => back() })), hits);
   const wait = h('div', { class: 'wk-wait', 'aria-hidden': 'true' }, h('i'));
-  const root = h('div', { class: 'wk', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Weltkarte', dataset: { mode: 'world', state: 'load' } }, wait, mapEl, credit, top, zoom, foot, sheet, viewer, search);
+  root = h('div', { class: 'wk', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Weltkarte', dataset: { mode: 'world', state: 'load' } }, wait, mapEl, credit, top, zoom, foot, sheet, viewer, search);
 
   const app = document.getElementById('app'); const theme = document.querySelector('meta[name="theme-color"]'); const oldTheme = theme?.content;
   if (app) app.inert = true; if (theme) theme.content = '#0B0D10';
@@ -99,7 +110,7 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
   document.body.append(root);
   enter(destroy);
   window.addEventListener('popstate', onPop); window.addEventListener('hashchange', onHash); window.addEventListener('keydown', onKey);
-  root.toggleAttribute('data-calm', calm());
+  root.toggleAttribute('data-calm', calm()); paintCredit();
   findBtn.focus({ preventScroll: true });
 
   // ---------- Kartenmotor starten ----------
@@ -108,7 +119,7 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
       const probe = document.createElement('canvas').getContext('webgl2');
       if (!probe) throw new Error('webgl');
       probe.getExtension('WEBGL_lose_context')?.loseContext();
-      const w = await createWorld(mapEl, { palette: set.palette, threeD: set.threeD, calm: calm(), onTap, onMove: (m) => { root.classList.toggle('near', m.close); }, onGrab: () => { if (at === 'peek' && !WIDE.matches) setSheet('mini'); }, onSlow, onError });
+      const w = await createWorld(mapEl, { palette: set.look, threeD: set.threeD, calm: calm(), ratio: set.ratio, onRatio: (r) => { set.ratio = r; save(); }, onTap, onMove: (m) => { root.classList.toggle('near', m.close); }, onGrab: () => { if (at === 'peek' && !WIDE.matches) setSheet('mini'); }, onSlow, onError });
       if (!alive) { w.destroy(); return; }
       world = w; await w.ready;
       if (!alive) return;
@@ -121,7 +132,10 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
     fill(mapEl, h('div', { class: 'wk-broken' }, h('p', { text: navigator.onLine === false ? 'Ohne Internet kann die Karte beim ersten Mal nicht starten.' : 'Dieses Gerät kann die Karte leider nicht zeichnen. Die Reiseziele funktionieren trotzdem.' }), h('button', { class: 'wk-pill', type: 'button', text: 'Zu den Reisezielen', onclick: () => leave(() => openPlan?.('', false)) })));
   }
   let told = false;
-  function onError(what) { if (what === 'planet' && !told) { told = true; toast('Der Kartendienst antwortet gerade nicht. Ihr seht die einfache Karte.'); } }
+  function onError(what) {
+    if (told || (what !== 'planet' && what !== 'satellit')) return; told = true;
+    toast(what === 'planet' ? 'Der Kartendienst antwortet gerade nicht. Ihr seht die einfache Karte.' : 'Die Satellitenbilder kommen gerade nicht an. Ihr seht so lange die gezeichnete Karte.');
+  }
   function onSlow() {
     if (set.calm !== null) return; set.calm = true; save(); world.setCalm(true); root.toggleAttribute('data-calm', true);
     toast('Die Karte läuft jetzt ruhiger, damit nichts ruckelt.', { actionLabel: 'Rückgängig', onAction: () => { set.calm = false; save(); world?.setCalm(false); root.toggleAttribute('data-calm', false); }, duration: 6000 });
@@ -490,16 +504,29 @@ function build({ ctx, watches, openForm, showWatch, openPlan }, onGone) {
   input.addEventListener('input', () => paintHits(input.value));
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); hits.querySelector('button')?.click(); } });
 
-  // ---------- Ansicht: Farben, Berge, Ruhe, Quellen ----------
+  // ---------- Ansicht: Kartenart, Berge, Ruhe, Quellen ----------
   function openLook() {
-    const seg = (options, value, pickOne) => { const el = h('div', { class: 'segmented equal', role: 'group' }); const draw = (v) => fill(el, options.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === v), text: label, onclick: () => { draw(k); pickOne(k); } }))); draw(value); return el; };
-    const check = (label, hint, value, change) => h('label', { class: 'check-row' }, h('input', { type: 'checkbox', checked: value, onchange: (e) => change(e.target.checked) }), h('span', {}, h('strong', { text: label }), h('span', { class: 'hint', text: hint })));
+    const box = h('input', { type: 'checkbox' }); const tall = h('span', { class: 'hint' });
+    const row = (input, label, hint) => h('label', { class: 'check-row' }, input, h('span', {}, h('strong', { text: label }), hint));
+    const about2 = h('p', { class: 'hint', 'aria-live': 'polite' }); const cards = h('div', { class: 'wk-looks', role: 'group', 'aria-label': 'Kartenart' });
+    const paint = () => {
+      const flat = Boolean(PALETTES[set.look].flat); about2.textContent = LOOKS[set.look][1];
+      [...cards.children].forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.look === set.look)));
+      box.disabled = flat; box.checked = set.threeD && !flat; tall.textContent = flat ? 'In „Schlicht“ bleibt die Karte flach.' : 'Zwei Finger nach oben schieben kippt die Karte, drehen dreht sie.';
+      box.closest('.check-row')?.classList.toggle('off', flat);
+    };
+    cards.append(...Object.entries(LOOKS).map(([k, [label]]) => h('button', { type: 'button', dataset: { look: k }, onclick: () => pickLook(k, paint) }, h('img', { src: `data/ansicht/${k}.webp`, alt: '', width: '96', height: '96' }), label)));
+    box.addEventListener('change', () => { set.threeD = box.checked; save(); world?.set3d(set.threeD); if (place) world?.reframe(place, km, view()); });
+    const still2 = h('input', { type: 'checkbox', checked: calm(), onchange: (e) => { set.calm = e.target.checked; save(); world?.setCalm(set.calm); root.toggleAttribute('data-calm', set.calm); } });
     openSheet({ title: 'Ansicht', body: [
-      h('div', { class: 'field' }, h('span', { text: 'Farben' }), seg([['natur', 'Natur'], ['grau', 'Grau']], set.palette, (v) => { set.palette = v; save(); world?.setPalette(v); })),
-      check('Berge in 3D', 'Zwei Finger nach oben schieben kippt die Karte, drehen dreht sie.', set.threeD, (v) => { set.threeD = v; save(); world?.set3d(v); if (place) world?.reframe(place, km, view()); }),
-      check('Ruhige Karte', 'Weniger Bewegung, gut für ältere Handys.', calm(), (v) => { set.calm = v; save(); world?.setCalm(v); root.toggleAttribute('data-calm', v); }),
-      h('p', { class: 'hint wk-credits' }, 'Karte: ', out('https://www.openstreetmap.org/copyright', {}, '© OpenStreetMap-Mitwirkende'), ', ', out('https://openfreemap.org', {}, 'OpenFreeMap'), ', © OpenMapTiles. Höhen: ', out('https://mapterhorn.com/attribution', {}, 'Mapterhorn'), '. Erde: NASA Blue Marble, NOAA, Natural Earth. Orte: ', out('https://www.wikidata.org', {}, 'Wikidata'), ', GeoNames.'),
+      cards, about2, row(box, 'Berge in 3D', tall), row(still2, 'Ruhige Karte', h('span', { class: 'hint', text: 'Weniger Bewegung, gut für ältere Handys.' })),
+      h('p', { class: 'hint wk-credits' }, 'Satellitenbilder: ', out('https://cloudless.eox.at', {}, 'EOxCloudless'), ' von EOX IT Services GmbH (enthält veränderte Copernicus-Sentinel-Daten 2025), ', out('https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de', {}, 'CC BY-NC-SA 4.0'), '. Karte: ', out('https://www.openstreetmap.org/copyright', {}, '© OpenStreetMap-Mitwirkende'), ', ', out('https://openfreemap.org', {}, 'OpenFreeMap'), ', © OpenMapTiles. Höhen: ', out('https://mapterhorn.com/attribution', {}, 'Mapterhorn'), '. Erde: NASA Blue Marble, NOAA, Natural Earth. Orte: ', out('https://www.wikidata.org', {}, 'Wikidata'), ', GeoNames.'),
     ] });
+    paint();
+  }
+  function pickLook(k, done) {
+    if (k === set.look) return; const tilt = Boolean(PALETTES[set.look].flat) !== Boolean(PALETTES[k].flat);
+    set.look = k; save(); paintCredit(); world?.setLook(k); if (place && tilt) world?.reframe(place, km, view()); done?.();
   }
 
   // ---------- Neues von der anderen Person oder vom Preiswächter ----------

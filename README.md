@@ -11,6 +11,8 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
   - Wer hat was eingetragen (Initiale), **Neues** vom anderen Handy ist markiert, „… kauft gerade ein“-Hinweis
   - **Oft gekauft** zum schnellen Nachlegen, **Liste teilen** als Text
   - **Vorlagen** (Grillabend, Raclette, euer Wocheneinkauf …) und **Gekauftes in den Vorrat**
+  - **Nachricht an die andere Person**, wenn jemand anfängt, die Liste zu ändern: nur beim ersten Artikel, danach eine Stunde Ruhe
+- **🏷️ Angebote** (Umschalter oben im Einkauf): der Prospekt eures REWE-Marktes, jeden Samstag um 8 Uhr. Zuerst, was auf eurer Liste steht und was ihr öfter kauft, dann **Gerichte aus den Angeboten**, die zu eurem Geschmack passen (über 450 Ideen, davon mehr als 300 vegetarisch), dann alles nach Abteilungen. Diese und nächste Woche nebeneinander, solange beide gelten. Ein Tipp legt Gerichte in den Wochenplan oder die Zutaten auf die Liste.
 - **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt.
 - **🥗 Ernährung:** privates Tagebuch (nur du siehst deins) mit Zielen für Kalorien, Eiweiß, Kohlenhydrate und Fett. Nährwerte aus dem **Bundeslebensmittelschlüssel** (7.140 Lebensmittel) und **Open Food Facts** (Markenprodukte, Barcode). Rezepte werden automatisch bewertet: kcal, Eiweiß, Kohlenhydrate, Fett pro Portion, „proteinreich“, „leicht“.
 - **💞 Wir:** gemeinsamer **Kalender** mit Müllplan (Foto vom Abfuhrkalender oder Liste einfügen, Serien anlegen und löschen, Push am Vorabend – pro Müllart einzeln schaltbar) und jede Woche **10 Date-Ideen** für Ulm, Memmingen und das Allgäu – passend zu Jahreszeit, Wetter und Veranstaltungen – plus eure **eigenen Ideen**, die ihr aufschreiben könnt.
@@ -39,7 +41,7 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
 ```
  iPhone ─┐                                   ┌─ GitHub Pages: liefert die App aus
  Android ─┼──► App (läuft im Browser) ◄──────┤
- Windows ─┘          │                       └─ GitHub Actions: alle 3 Std. Preise prüfen
+ Windows ─┘          │                       └─ GitHub Actions: alle 3 Std. Preise und Prospekt
                      ▼                                   │
                Supabase (Login + Daten, EU) ◄────────────┤
                                                          ▼
@@ -157,9 +159,20 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - **🎤 Mikrofon im Suchfeld:** „Milch, Eier und zwei Liter Wasser“ sagen. Ein einzelner Artikel landet direkt auf der Liste, mehrere erst in der Vorschau. (Gibt es nur in Browsern mit Spracherkennung, z. B. Chrome, Edge und Safari.)
 - **Einkaufen** oben: startet den Einkaufsmodus. Der Bildschirm bleibt an, oben steht „5 von 12“, und deine Freundin sieht in ihrer App „… kauft gerade ein“ – was sie jetzt einträgt, siehst du sofort. Mit **Fertig** endet der Einkauf. Dabei **lernt die App die Reihenfolge**, in der ihr die Abteilungen abgehakt habt, und sortiert die Liste beim nächsten Mal so (abschaltbar unter ⋮ → Reihenfolge im Laden).
 - **Wer hat was eingetragen:** Kacheln vom anderen Handy tragen dessen Initiale. Was neu ist, seit du die Liste zuletzt angeschaut hast, ist orange markiert.
+- **Gelber Preis auf einer Kachel:** Der Artikel ist diese Woche im Prospekt eures Marktes. Lange drücken zeigt, welches Produkt gemeint ist.
+- **Nachricht aufs Handy:** Trägt eine Person etwas ein oder streicht etwas, bekommt die andere eine Nachricht. Nur beim ersten Artikel, danach ist Ruhe, bis eine Stunde lang nichts mehr geändert wurde. Unter **Mehr → Nachrichten an dich** abschaltbar, dort gibt es auch einen Test-Knopf.
 - **⋮ oben rechts:** Mehrere auf einmal, Spracheingabe, Einkaufsmodus, **Liste teilen** (als Text, z. B. für WhatsApp) und die **Reihenfolge der Abteilungen** von Hand festlegen (pro Liste).
 - **Listenname oben antippen:** Listen wechseln, neu anlegen oder umbenennen.
 - **Offline:** einfach weiter abhaken. Oben steht dann „x warten“, und alles wird übertragen, sobald wieder Netz da ist.
+
+**Angebote**
+
+- **Einmal einrichten:** Einkauf → **Angebote** → **Markt eintragen**. Die Marktnummer steht in der Adresse eures Prospekts: auf rewe.de den Markt wählen, den Prospekt öffnen, dann lautet die Adresse zum Beispiel `…/rewe_2027_wk05_123456_v1` und `123456` ist die Nummer. Der erste Prospekt kommt mit dem nächsten Lauf des Preiswächters, spätestens nach 3 Stunden.
+- **Was schmeckt euch?** Bevor die App Gerichte vorschlägt, tippt ihr an, was auf den Tisch kommt. Bei Fleisch und Fisch gilt: Was nicht angetippt ist, kommt nie. Dazu Zutaten, die ihr nicht mögt oder nicht vertragt, wie oft es Rinderhack gibt, Küchen, Kochzeit. Unter **⋮ → Eure Gerichte** könnt ihr alle passenden Gerichte durchgehen und einzelne streichen.
+- **Diese Woche, nächste Woche:** Ab Samstag seht ihr beide Prospekte. Am Sonntag gilt der alte nicht mehr, dann bleibt nur der neue.
+- **Gerichte:** antippen zeigt Zutaten (mit Angebotspreis), Zubereitung, **Einplanen** und **Zutaten**. **Andere Ideen** tauscht die Auswahl, **Woche füllen** verteilt sie auf freie Abende. Eingeplantes landet auch bei euren Rezepten.
+- **Alle Angebote:** nach Abteilung oder über die Suche. Das Plus legt den Artikel mit Marke und Preis auf die Liste.
+- Die App liest den Prospekt automatisch aus. Preise sind ohne Gewähr, es gilt der Preis im Markt. Ist die App bei einem Preis nicht sicher, steht dort „Preis im Prospekt“.
 
 **Küche**
 
@@ -216,7 +229,8 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 | **SerpApi** | 250 Suchen/Monat | Jede Prüfung kostet **1 Suche pro Quelle**. Ein Flug mit Google Flights und Skyscanner kostet 1× täglich ca. 60 Suchen im Monat, eine Villa mit Google Hotels und Airbnb ebenfalls ca. 60, „Überall hin“ ca. 30. Filter, Tiefstpreis-Alarm und Wochenrückblick kosten nichts extra. Mit allen Quellen reicht das Gratis-Kontingent also für etwa 4 Wächter; wer „alle 2 Tage“ suchen lässt, kommt doppelt so weit. Skyscanner braucht außerdem einmalig 1 Suche pro neuem Flughafen. Die App zeigt den Verbrauch an, und bei 240 Suchen hört die automatische Suche bis zum Monatsende auf. Mehr Suchen gibt es bei SerpApi ab 25 $/Monat (1.000 Suchen); dann in GitHub unter Settings → Secrets and variables → Actions → **Variables** `MONTHLY_SEARCH_LIMIT` passend erhöhen. |
 | **Supabase** | 500 MB Datenbank, 50.000 Nutzer | Gratis-Projekte werden nach 7 Tagen ohne Aktivität pausiert. Der Preiswächter greift alle 3 Std. auf die Datenbank zu und hält sie so wach. Falls doch einmal pausiert: Dashboard → **Resume project**. |
 | **GitHub** | Pages + Actions für öffentliche Repos | GitHub stoppt Zeitpläne nach 60 Tagen ohne Aktivität. Deshalb macht der Workflow alle ~45 Tage einen winzigen „Lebenszeichen“-Commit. |
-| **Weltkarte** | alles, ohne Konto | Karten von OpenFreeMap, Höhen von Mapterhorn, Orte von Wikidata und Wikivoyage, Bilder von Wikimedia. Freiwillige Projekte: Fällt eines aus, zeigt die App die einfache Karte oder „Nochmal versuchen“. |
+| **Prospekt** | alles, ohne Konto | Der Prospekt kommt vom öffentlichen Betrachter, den REWE selbst verlinkt. Er verbraucht keine SerpApi-Suchen. Ändert REWE den Aufbau, kann die Auswertung ausfallen; der Link zum Prospekt bleibt. |
+| **Weltkarte** | alles, ohne Konto | Satellitenbilder von EOX (Sentinel-2, frei für private Nutzung), Karten von OpenFreeMap, Höhen von Mapterhorn, Orte von Wikidata und Wikivoyage, Bilder von Wikimedia. Freiwillige Projekte: Fällt eines aus, zeigt die App die einfache Karte oder „Nochmal versuchen“. |
 
 **Was eine Web-App nicht kann:**
 
@@ -230,7 +244,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 **Geld:** Die App speichert nur, was ihr selbst eintragt – keine Kontozugänge, keine IBAN. Prognosen rechnen mit festen Annahmen; das ist keine Anlage- oder Steuerberatung. Steuer-Sätze: Stand Steuerjahr 2026.
 
-**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist. Das **Ernährungstagebuch**, die Ziele und der **Steuerbereich** sind per Row Level Security nur für die jeweilige Person lesbar. Beim **Link-Import** ruft eure Supabase-Funktion die Rezeptseite ab; bei **Open Food Facts** und im **Guide** geht nur der Suchbegriff bzw. der Ort an die jeweiligen Dienste.
+**Datenschutz:** Eure Listen liegen in eurer eigenen Supabase-Datenbank in Frankfurt. Jede Person sieht nur die Daten ihres Haushalts, das ist per Row Level Security abgesichert. An SerpApi gehen nur die Suchanfragen (Ziel, Daten, Personenzahl), keine Namen und keine E-Mails. Die **Spracheingabe** nutzt die Spracherkennung des Browsers: Chrome und Edge schicken die Aufnahme dafür an Google bzw. Microsoft, Safari an Apple. Das passiert nur, solange das Mikrofon-Symbol aktiv ist. Das **Ernährungstagebuch**, die Ziele und der **Steuerbereich** sind per Row Level Security nur für die jeweilige Person lesbar. Für die **Angebote** fragt der Hintergrund-Job nur den Prospekt zu eurer Marktnummer ab; Marktnummer, Vorlieben und Liste bleiben in eurer Datenbank. **Nachrichten zur Einkaufsliste** schickt eure Datenbank leer an den Push-Dienst eures Handys, den Text holt sich das Handy danach direkt bei euch ab. Beim **Link-Import** ruft eure Supabase-Funktion die Rezeptseite ab; bei **Open Food Facts** und im **Guide** geht nur der Suchbegriff bzw. der Ort an die jeweiligen Dienste.
 
 ---
 
@@ -241,6 +255,10 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 3.0** (Prospekt mit Angeboten und Gerichten, Nachricht beim ersten Artikel der Einkaufsliste) braucht die ZIP **und** einmal `supabase/schema.sql` (Punkt 2). Danach unter Einkauf → Angebote den Markt und eure Vorlieben eintragen. Die Nachrichten funktionieren, sobald der Preiswächter einmal gelaufen ist (spätestens nach 3 Stunden). Sie enthält auch 2.7 bis 2.9.
+
+**Version 2.9** (Weltkarte gestochen scharf mit Satellitenbildern, neue Ansicht „Schlicht“) braucht nur die ZIP. Sie enthält auch 2.7 und 2.8.
 
 **Version 2.8** (Preiswächter in der Bucket List, über 300 Flughäfen) braucht nur die ZIP. Sie enthält auch 2.7.
 
@@ -330,6 +348,8 @@ cd worker && DRY_RUN=1 SUPABASE_URL=… SUPABASE_SECRET_KEY=… SERPAPI_KEY=… 
 | „Der Supabase-Schlüssel in config.js stimmt nicht“ | In `config.js` gehört der **Publishable** Key (`sb_publishable_…`) hin, nicht der Secret Key. |
 | Preiswächter-Lauf ist rot ❌ | Actions → den Lauf öffnen → „Preise prüfen“ aufklappen. Die Meldung sagt, welches Secret fehlt oder falsch ist. |
 | Keine Push-Nachricht | iPhone: App über das Symbol auf dem Home-Bildschirm öffnen und Benachrichtigungen dort einschalten. Den Test aus Schritt 7.5 ausführen. Wurden die Push-Schlüssel neu erzeugt, müssen beide Stellen (config.js und Secrets) zusammenpassen und jedes Gerät muss Benachrichtigungen neu einschalten. |
+| Keine Nachricht von der Einkaufsliste | **Mehr → Nachrichten an dich → Testen**. Die Antwort sagt, woran es liegt: Benachrichtigungen aus, Preiswächter seit dem Update noch nicht gelaufen oder `schema.sql` fehlt. Ihr selbst bekommt für eigene Änderungen nie eine Nachricht. |
+| Kein Prospekt unter „Angebote“ | Dort steht, was beim letzten Nachsehen herauskam. Meist stimmt die Marktnummer nicht oder der Preiswächter lief seitdem noch nicht (GitHub → Actions → Preiswächter → Run workflow startet ihn sofort). |
 | „Gratis-Suchen für diesen Monat aufgebraucht“ | Weniger Quellen wählen oder seltener suchen lassen (Wächter bearbeiten → „Wo suchen?“ bzw. „Wie oft suchen?“). Ihr könnt auch einzelne Wächter pausieren. Am Monatsanfang geht es weiter. |
 | Eine Quelle zeigt „nicht erreichbar“ | Das betrifft nur diese Quelle, die anderen zählen trotzdem. Meist ist es beim nächsten Lauf wieder weg. Bei Skyscanner kann ein unbekannter Flughafen-Code die Ursache sein. |
 | App zeigt eine alte Version | App schließen und neu öffnen. Bei neuen Versionen erscheint unten „Neu laden“. |
@@ -383,7 +403,9 @@ Bei Reisezielen steht in der Bucket List der Knopf **Preis beobachten**. Erkennt
 - **Herzen:** Jeder hat ein Herz. Mögt ihr beide denselben Ort, wird es gelb, und er kann auf die Bucket List.
 - **Preise:** Ziele aus dem Preiswächter und aus „Überall hin“ stehen als gelbe Schilder auf der Kugel.
 - **Passt nicht:** Blendet ein falsches Bild auf diesem Gerät dauerhaft aus.
-- **Ansicht** (Stapel-Symbol oben): Farben Natur oder Grau, Berge in 3D, ruhige Karte für ältere Handys.
+- **Ansicht** (Stapel-Symbol oben): *Satellit* (echte Bilder, Standard), *Natur* (sanft gezeichnet, mit Bergen), *Schlicht* (flach und hell, ohne Berge und Höhen, braucht am wenigsten Daten) oder *Grau*. Dazu Berge in 3D und ruhige Karte für ältere Handys.
+- **Schärfe:** Die Karte nutzt die volle Auflösung des Handys. Ist ein Gerät zu langsam dafür, zeichnet sie in Bewegung gröber und im Stand wieder scharf.
+- **Datenmenge:** Satellitenbilder brauchen je Bildschirm etwa 0,5 bis 1 MB. Bei eingeschaltetem Datensparmodus lädt die Karte gröbere Bilder.
 
 Alles ist kostenlos und braucht kein Konto. Karte und Bilder brauchen Internet. Ziele und Aktivitäten schon besuchter Orte bleiben zwei Wochen auf dem Gerät.
 

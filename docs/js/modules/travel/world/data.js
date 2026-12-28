@@ -19,7 +19,7 @@ const CLASSES = {
   berg: 'Q8502 Q8072 Q207326 Q133056', wasserfall: 'Q34038', see: 'Q23397 Q131681', quelle: 'Q124714 Q177380', hoehle: 'Q35509', schlucht: 'Q150784', kueste: 'Q107679 Q185113 Q39594 Q31615 Q45776', strand: 'Q40080', insel: 'Q23442 Q207524', natur: 'Q46169 Q179049 Q25391 Q35666',
   aussicht: 'Q6017969', sehenswert: 'Q570116',
 };
-const TOWNS = 'Q515 Q3957 Q532 Q1549591 Q747074 Q2074737 Q484170 Q262166 Q42744322 Q22865 Q667509 Q70208 Q13217644 Q486972 Q15284 Q5119 Q1637706 Q4946461 Q1093829';
+const TOWNS = 'Q515 Q3957 Q532 Q1549591 Q747074 Q2074737 Q484170 Q262166 Q42744322 Q22865 Q667509 Q70208 Q13217644 Q486972 Q15284 Q5119 Q1637706 Q4946461 Q1093829 Q200250 Q174844 Q208511 Q51929311 Q108178728 Q925381 Q13218391 Q13218690';
 // Hier auch die direkten Unterarten mitnehmen („Gletschersee“, „Wasserburg“ …)
 const DEEP = 'Q23397 Q8502 Q40080 Q34038 Q23413 Q16560 Q35509 Q150784';
 const KIND_OF = Object.fromEntries(Object.entries(CLASSES).flatMap(([k, l]) => l.split(' ').map((q) => [q, k])));
@@ -65,12 +65,15 @@ const ALL = Object.values(CLASSES).join(' ');
 const MIN = { sights: { 0: 1, 10: 1, 20: 2, 30: 2, 50: 4, 100: 7 }, towns: { 0: 3, 10: 4, 20: 7, 30: 12, 50: 20, 100: 32 } };
 const DETAILS = ['OPTIONAL { ?item rdfs:label ?n1 . FILTER(LANG(?n1) = "de") }', 'OPTIONAL { ?item rdfs:label ?n2 . FILTER(LANG(?n2) = "mul") }', 'OPTIONAL { ?item rdfs:label ?en . FILTER(LANG(?en) = "en") }', 'OPTIONAL { ?item schema:description ?desc . FILTER(LANG(?desc) = "de") }', 'OPTIONAL { ?item wdt:P18 ?img }', 'OPTIONAL { ?item wdt:P17 ?ct }', 'OPTIONAL { ?article schema:about ?item . ?article schema:isPartOf <https://de.wikipedia.org/> }', 'OPTIONAL { ?item p:P2044/psn:P2044/wikibase:quantityAmount ?ele }'].join(' ');
 
-export function placesQuery({ lat, lon }, km, what = 'sights', engine = 'qlever') {
+export function placesQuery({ lat, lon, name = '', anon = false }, km, what = 'sights', engine = 'qlever') {
   const r = Math.max(km, 1.5); const min = MIN[what][km] ?? 3; const limit = what === 'sights' ? 150 : 45; const at = `${lon.toFixed(4)} ${lat.toFixed(4)}`;
-  const who = what === 'towns' ? `VALUES ?c { ${wd(TOWNS)} } ?item wdt:P31 ?c .` : engine === 'qlever' ? `{ VALUES ?c { ${wd(ALL)} } ?item wdt:P31 ?c . } UNION { VALUES ?c { ${wd(DEEP)} } ?item wdt:P31/wdt:P279 ?c . }` : `VALUES ?c { ${wd(ALL)} } ?item wdt:P31 ?c .`;
-  const where = engine === 'qlever'
-    ? `${who} ?item wikibase:sitelinks ?links . FILTER(?links >= ${min}) ?item wdt:P625 ?pt . FILTER(geof:distance(?pt, "POINT(${at})"^^geo:wktLiteral) < ${r})`
-    : `SERVICE wikibase:around { ?item wdt:P625 ?pt . bd:serviceParam wikibase:center "Point(${at})"^^geo:wktLiteral ; wikibase:radius "${r}" . } ${who} ?item wikibase:sitelinks ?links . FILTER(?links >= ${min})`;
+  const near = (who, links, reach) => (engine === 'qlever'
+    ? `${who} ?item wikibase:sitelinks ?links . FILTER(?links >= ${links}) ?item wdt:P625 ?pt . FILTER(geof:distance(?pt, "POINT(${at})"^^geo:wktLiteral) < ${reach})`
+    : `SERVICE wikibase:around { ?item wdt:P625 ?pt . bd:serviceParam wikibase:center "Point(${at})"^^geo:wktLiteral ; wikibase:radius "${reach}" . } ${who} ?item wikibase:sitelinks ?links . FILTER(?links >= ${links})`);
+  let where = near(what === 'towns' ? `VALUES ?c { ${wd(TOWNS)} } ?item wdt:P31 ?c .` : engine === 'qlever' ? `{ VALUES ?c { ${wd(ALL)} } ?item wdt:P31 ?c . } UNION { VALUES ?c { ${wd(DEEP)} } ?item wdt:P31/wdt:P279 ?c . }` : `VALUES ?c { ${wd(ALL)} } ?item wdt:P31 ?c .`, min, r);
+  // Den gesuchten Ort selbst immer mitnehmen, auch wenn seine Art nicht in der Liste steht (Lissabon und Paris sind in Wikidata keine „Stadt“)
+  const own = what === 'towns' && !anon ? String(name).replace(/[\\"\n]/g, '').trim().slice(0, 80) : '';
+  if (own) where = `{ ${where} } UNION { ${near(`VALUES ?own { "${own}"@de "${own}"@mul "${own}"@en } ?item rdfs:label ?own .`, 2, Math.max(r, 20))} }`;
   return `${PREFIX}SELECT * WHERE { { SELECT ?item ?links (MIN(STR(?pt)) AS ?at) (GROUP_CONCAT(DISTINCT STR(?c); separator=" ") AS ?cls) WHERE { ${where} } GROUP BY ?item ?links ORDER BY DESC(?links) LIMIT ${limit} } ${DETAILS} }`;
 }
 
@@ -82,7 +85,7 @@ export function parsePlaces(json, center, km, town = false) {
     const old = seen.get(key); if (old) { if (!old.ele && g('ele')) old.ele = Math.round(Number(g('ele'))); continue; }
     const name = g('n1') || g('n2') || g('en'); if (!name || /^Q\d+$/.test(name)) continue;
     const at = String(g('at') || '').match(/POINT\s*\(([-\d.eE]+) ([-\d.eE]+)\)/i); if (!at) continue; const lon = Number(at[1]); const lat = Number(at[2]);
-    const d = distanceKm(center, { lat, lon }); if (d > Math.max(km, 1.5) * 1.02) continue;
+    const d = distanceKm(center, { lat, lon }); if (d > Math.max(km, 1.5) * 1.02 && !(d < 21 && !center.anon && center.name && plain(name) === plain(center.name))) continue;
     const kinds = town ? ['ort'] : [...new Set(((g('cls') || '').match(/Q\d+/g) || []).map((c) => KIND_OF[c]).filter(Boolean))].sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y));
     const file = fileOf(g('img'));
     seen.set(key, { key, name, en: g('en') || name, text: g('desc') || '', lat, lon, km: d, links: Number(g('links')) || 0, kind: kinds[0] || 'sehenswert', kinds, file: file && !/\.(svg|pdf|webm|ogv|gif|tiff?)$/i.test(file) ? file : null, article: g('article') || null, ele: g('ele') ? Math.round(Number(g('ele'))) : null, land: g('ct')?.split('/').pop() || '' });
@@ -93,8 +96,8 @@ export function parsePlaces(json, center, km, town = false) {
 export const scoreOf = (i) => (WEIGHT[i.kind] || 0.8) * Math.log2((i.links || 0) + 2) + (i.file ? 1.1 : 0) + (i.article ? 0.25 : 0);
 
 async function loadPlaces(c, km, what) {
-  const id = `${what}:${c.lat.toFixed(2)},${c.lon.toFixed(2)}:${km}`;
-  return kept(`orte4:${id}`, 14, async () => {
+  const id = `${what}:${c.lat.toFixed(2)},${c.lon.toFixed(2)}:${km}${what === 'towns' && !c.anon ? `:${plain(c.name || '')}` : ''}`;
+  return kept(`orte5:${id}`, 14, async () => {
     try { return parsePlaces(await get(QL, { ...form(placesQuery(c, km, what)), ms: 13000 }), c, km, what === 'towns'); } catch {
       const near = Math.min(km, 30); // der große Dienst ist langsamer, dort höchstens 30 km auf einmal
       return parsePlaces(await get(`${WDQS}?format=json&query=${encodeURIComponent(placesQuery(c, near, what, 'wdqs'))}`, { headers: { Accept: 'application/sparql-results+json' }, ms: 26000 }), c, km, what === 'towns');
@@ -265,9 +268,10 @@ export async function loadPlace(center, km, { on, ask, hint = '' } = {}) {
       const keys = new Set(b.map((x) => x.key));
       const all = [...a.filter((x) => !keys.has(x.key) || x.kind !== 'sehenswert'), ...b.filter((x) => !a.some((y) => y.key === x.key && y.kind !== 'sehenswert'))].map((x) => ({ ...x, hint })).sort((x, y) => y.score - x.score);
       // Der Ort selbst und die Insel, auf der er liegt, sind kein Ausflugsziel
-      state.self = all.find((p) => p.key === center.key) || (center.anon ? null : all.find((p) => p.km < (p.kind === 'insel' ? 45 : 6) && plain(p.name) === plain(center.name || ''))) || null;
+      state.self = all.find((p) => p.key === center.key) || (center.anon ? null : all.find((p) => p.km < (p.kind === 'insel' ? 45 : p.links >= 40 ? 21 : 6) && plain(p.name) === plain(center.name || ''))) || null;
       state.land = landName((state.self?.land ? state.self : [...all].filter((p) => p.land).sort((x, y) => x.km - y.km)[0])?.land);
-      state.places = all.filter((p) => p !== state.self && !(p.kind === 'insel' && (plain(p.name) === plain(hint) || p.links > 100)));
+      const twin = state.self ? plain(state.self.name) : null; // „Lissabon“ gibt es auch als Bezirk, das ist kein Ausflug
+      state.places = all.filter((p) => p !== state.self && !(p.kind === 'ort' && plain(p.name) === twin) && !(p.kind === 'insel' && (plain(p.name) === plain(hint) || p.links > 100)));
       on?.('places', state);
     }),
     soft('wege', loadPaths(center, km)).then((v) => { state.paths = v; on?.('paths', state); }),

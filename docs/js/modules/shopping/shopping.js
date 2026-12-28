@@ -567,6 +567,11 @@ export default {
 
     // Übergaben aus der Küche (Rezept → Einkaufsliste) und vom Teilen-Menü
     function takeHandoff(params) {
+      const wanted = params?.get?.('liste'); // aus einer Benachrichtigung: gleich die richtige Liste
+      if (wanted) {
+        window.history.replaceState(null, '', '#/einkauf');
+        if (wanted !== currentList()?.id && activeLists().some((l) => l.id === wanted)) selectList(wanted);
+      }
       if (params?.get?.('bulk')) {
         const job = ctx.handoff.get('shopping:bulk');
         ctx.handoff.delete('shopping:bulk');
@@ -614,6 +619,7 @@ export default {
         title: 'Artikel bearbeiten',
         body: [
           facts ? h('p', { class: 'hint', style: { margin: '0 0 12px' }, text: facts }) : null,
+          !item.checked && dealOf?.(item.name) ? h('p', { class: 'hint', style: { margin: '0 0 12px' }, text: `Im Angebot für ${dealOf(item.name).price}: ${dealOf(item.name).text}` }) : null,
           h('label', { class: 'field' }, h('span', { text: 'Name' }), nameIn),
           h('label', { class: 'field' }, h('span', { text: 'Menge / Notiz' }), specIn),
           h('label', { class: 'field' }, h('span', { text: 'Abteilung' }), catIn),
@@ -764,17 +770,33 @@ export default {
     }
     let tonight = new Set();
 
+    // Preise aus dem laufenden Prospekt (Bereich „Angebote“). Die Warenkunde lädt erst, wenn es einen gibt
+    const leaflets = ctx.collection('leaflets');
+    let dealOf = null;
+    let dealsFrom = null;
+    async function loadDeals() {
+      const today = todayISO();
+      const l = leaflets.all().find((x) => x.valid_from <= today && x.valid_to >= today && x.offers?.length) || null;
+      if (l === dealsFrom) return;
+      dealsFrom = l;
+      dealOf = null;
+      if (l) { try { dealOf = (await import('../angebote/vorlieben.js')).dealFinder(l.offers, ctx.household.settings?.essen); } catch { /* geht auch ohne Preise */ } }
+      render();
+    }
+
     function tile(item, kind) {
+      const deal = kind === 'active' ? dealOf?.(item.name) : null;
       const who = kind === 'active' ? whoOf(item) : null;
       const isTonight = kind === 'active' && tonight.has(norm(item.name));
       const fresh = kind === 'active' && isNew(item);
       const count = kind === 'recent' && recentMode === 'often' && item.buy_count > 1 ? `${item.buy_count}× gekauft` : '';
       return h('button', {
         class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}${isTonight ? ' tonight' : ''}`, type: 'button', dataset: { id: item.id, kind, cat: item.category || 'sonstiges' },
-        'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}${isTonight ? ', für heute' : ''}`,
+        'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}${isTonight ? ', für heute' : ''}${deal ? `, im Angebot für ${deal.price}` : ''}`,
         title: kind === 'active' ? 'Antippen = gekauft · lange drücken = bearbeiten' : 'Antippen = wieder auf die Liste',
       },
       who ? h('span', { class: 't-who', 'aria-hidden': 'true', text: who.initial }) : fresh ? h('span', { class: 't-new', 'aria-hidden': 'true' }) : null,
+      deal ? h('span', { class: 't-deal', 'aria-hidden': 'true', text: deal.price }) : null,
       picture('t-emoji', item.name, item.emoji || CATEGORY_BY_ID[item.category]?.emoji || '🛍️'),
       h('span', { class: 't-name', text: item.name }),
       item.spec ? h('span', { class: 't-spec', text: item.spec }) : count ? h('span', { class: 't-spec', text: count }) : null);
@@ -918,6 +940,7 @@ export default {
 
     // ---------- Start ----------
     const unsubs = [lists, items, overrides, plan, recipes].map((c) => c.subscribe(render));
+    unsubs.push(leaflets.subscribe(loadDeals));
     window.addEventListener('online', render);
     window.addEventListener('offline', render);
     const onVisibility = () => { if (document.visibilityState === 'hidden' && visible) markSeen(); };
@@ -934,7 +957,7 @@ export default {
     render();
 
     return {
-      show(params) { visible = true; loadSeen(currentList()?.id); render(); takeHandoff(params); },
+      show(params) { visible = true; loadSeen(currentList()?.id); render(); loadDeals(); takeHandoff(params); },
       hide() { markSeen(); visible = false; window.ZuhauseTheme?.force(null); stopListening?.(); },
       destroy() {
         markSeen();
