@@ -181,6 +181,12 @@ async function prepareImage(file) {
   return c;
 }
 
+// Ein Leser für mehrere Bilder oder Ausschnitte. Danach reader.terminate()
+export async function openReader(onProgress = () => {}) {
+  const T = await loadTesseract();
+  return T.createWorker('deu', 1, { logger: (m) => { if (m.status === 'recognizing text') onProgress(Math.round(m.progress * 100)); } });
+}
+
 export async function recognize(file, onProgress = () => {}, { table = false } = {}) {
   if (window.__ZUHAUSE_OCR_MOCK) return window.__ZUHAUSE_OCR_MOCK(file);
   const T = await loadTesseract();

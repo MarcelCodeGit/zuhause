@@ -134,7 +134,7 @@ input.switch:checked { background: var(--ink); }
 .sheet { border-radius: 34px 34px 0 0; }
 @media (min-width: 700px) { .sheet { border-radius: 34px; } }
 .sheet-head h2 { font-weight: 500; font-size: 26px; }
-.toast { background: var(--ink); color: var(--bg); border-radius: 26px; box-shadow: var(--shadow-lg); }
+.toast { background: var(--ink); color: var(--bg); border-radius: 26px; box-shadow: var(--shadow-lg); } .toast[popover] { top: auto; height: fit-content; border: 0; overflow: visible; }
 :root[data-theme="dark"] .toast { background: #F4F5F5; color: #141617; }
 .toast button, :root[data-theme="dark"] .toast button { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }
 .ch-big, .hero-num { font-size: 52px; font-weight: 500; letter-spacing: -.05em; }
@@ -344,13 +344,14 @@ input.switch:checked { background: var(--ink); }
 .segmented.an-kurs { flex-wrap: nowrap; margin-bottom: 16px; } .segmented.an-kurs button { flex: 1 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; }
 .an-ticks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .an-ticks .hint { flex-basis: 100%; margin: 0 4px 2px; }
 .an-tick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; font-weight: 500; cursor: pointer; }
+.an-tags .pill { max-width: 100%; } .an-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .an-why { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14px; font-weight: 500; }
 .an-b { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700; line-height: 1; } .pill .an-b { width: 16px; height: 16px; margin: 0 -4px 0 1px; font-size: 10px; }
 .angebote > .section-title { margin: 26px 4px 10px; }
 .an-none { margin: 14px 4px 0; }
 .an-row { padding-right: 8px; gap: 4px; } .an-row > .icon-btn { flex: none; background: var(--surface-2); width: 40px; height: 40px; } .an-row > .icon-btn .icon { width: 18px; height: 18px; }
 .an-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; min-height: 48px; }
-.an-open .grow, .an-idea .grow { display: grid; gap: 1px; min-width: 0; } .an-open .title, .an-idea .title { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; } .an-open .sub, .an-idea .sub { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.an-open .grow, .an-idea .grow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; } .an-open .title, .an-idea .title { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; } .an-open .sub, .an-idea .sub { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
 .an-open .sub { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .an-open > .emoji { flex: none; width: 34px; font-size: 26px; text-align: center; } .an-open > .art svg, .an-offer .art svg { filter: drop-shadow(0 0 1px rgba(20, 22, 23, .4)); }
 .an-price { flex: none; display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; max-width: 96px; } .an-price strong { font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; } .an-price s, .an-price small { font-size: 12.5px; color: var(--ink-2); } .an-bonus { white-space: nowrap; }
@@ -375,6 +376,25 @@ input.switch:checked { background: var(--ink); }
 .an-dishes { margin-top: 12px; } .an-dishes .an-group { background: var(--surface-2); box-shadow: none; } .an-dish { padding-right: 6px; gap: 0; } .an-dish .icon-btn { flex: none; width: 42px; height: 44px; background: none; } .an-dish .icon-btn .icon { width: 19px; height: 19px; color: var(--ink-2); } .an-dish .icon-btn[aria-pressed="true"] svg { fill: currentColor; } .an-dish .icon-btn[aria-pressed="true"] .icon { color: var(--ink); }
 .an-dish.out .title { text-decoration: line-through; color: var(--ink-2); font-weight: 400; } .an-dish.out .emoji { opacity: .4; }
 .an-day { gap: 12px; } .an-day.off .title { color: var(--ink-2); text-decoration: line-through; } .an-day .icon-btn { flex: none; }
+.tiles > .tile { align-self: stretch; width: 100%; min-width: 0; } /* gleich hoch je Reihe; ohne width würde das Seitenverhältnis hohe Kacheln breiter als ihre Spalte machen */
+.tile .t-brand { max-width: 100%; font-size: 11.5px; font-weight: 600; line-height: 1.25; color: var(--deal); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tile .t-more { position: relative; margin-top: 3px; padding: 4px 10px; border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; } .tile .t-more::after { content: ""; position: absolute; inset: -7px -8px -9px; }
+.now-more { justify-self: start; align-self: flex-start; margin-top: 6px; min-height: 44px; padding: 0 16px; } .now-more .icon { width: 16px; height: 16px; }
+.an-choice { width: 100%; align-items: flex-start; gap: 14px; padding: 14px 16px; text-align: left; } .an-choice .grow { display: grid; gap: 2px; justify-items: start; min-width: 0; } .an-choice .title { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; } .an-choice .pill { margin-top: 5px; } .an-choice .pill:not(.deal) { background: var(--surface); } .an-choice-p { flex: none; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 90px; text-align: right; }
+.an-dot { flex: none; width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--ink-3); } .an-choice[aria-checked="true"] .an-dot { border: 7px solid var(--ink); }
+/* Coupons aus der REWE App: gestrichelt wie zum Ausschneiden */
+.pill.coupon, .tile .t-coupon, .now-coupon, .coupon-note { background: none; border: 1.5px dashed var(--ink-3); color: var(--ink); }
+.an-tags .pill.coupon { gap: 5px; padding: 3px 9px; } .tile .t-coupon { max-width: 100%; margin-top: 4px; padding: 2px 8px; border-radius: 11px; font-size: 11.5px; font-weight: 600; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.now-coupon { display: grid; gap: 2px; justify-items: start; width: 100%; margin-top: 8px; padding: 11px 15px; border-radius: 18px; font: inherit; font-size: 16px; text-align: left; } .now-coupon b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; } .now-coupon span { color: var(--ink-2); }
+.coupon-note { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 16px; padding: 8px 16px; border-radius: 20px; font: inherit; font-weight: 500; line-height: 1.25; text-align: left; } .coupon-note .icon { flex: none; width: 22px; height: 22px; }
+.an-coupon-card { margin-top: 10px; } .an-coupon-card .list-row { width: 100%; text-align: left; } .an-value { flex: none; font-size: 18px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.an-coupons .section-title { font-size: 18px; margin: 18px 2px 8px; } .an-coupons > .section-title:first-child { margin-top: 4px; } .an-coupons .hint { margin: 10px 4px 0; } .an-coupons .hint-box { margin-top: 18px; }
+.an-coupon { gap: 4px; padding-left: 8px; } .an-coupon.an-day { gap: 12px; padding-left: 16px; } .an-coupon .an-open { min-height: 56px; }
+.an-check { flex: none; position: relative; width: 44px; height: 44px; border: 0; background: none; color: transparent; display: grid; place-items: center; } .an-check::before { content: ""; position: absolute; inset: 9px; border: 2px solid var(--ink-3); border-radius: 13px; } .an-check .icon { position: relative; width: 16px; height: 16px; } .an-check[aria-checked="true"] { color: var(--bg); } .an-check[aria-checked="true"]::before { background: var(--ink); border-color: var(--ink); }
+.an-switch { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 2px; } .an-progress { margin: 6px 0 14px; }
+.an-cp, .an-ing small.an-cp { display: block; font-size: 13.5px; font-weight: 500; color: var(--deal); line-height: 1.35; } .an-plus { flex: none; padding-left: 5px; margin-left: 1px; border-left: 1.5px dashed currentColor; }
+.an-more { display: block; margin-top: 4px; padding: 6px 12px; min-height: 32px; border: 0; border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; }
+.now-deal { display: grid; gap: 2px; margin-top: 8px; padding: 12px 16px; border-radius: 18px; background: var(--light-soft); font-size: 16px; } .now-deal b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; } .now-deal span { color: var(--deal); }
 .tile .t-deal { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 9px; background: var(--light); color: var(--on-light); font-size: 12px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
 /* Drei Reiter plus „Einkaufen“: auf schmalen Handys ohne Symbol, ganz schmal nur das Symbol */
 @media (max-width: 440px) { .shop-switch { gap: 14px; } .shop-switch button { font-size: 14.5px; } .shop-switch .trip-btn { padding: 0 13px; font-size: 14.5px; } .shop-switch .trip-btn .icon { display: none; } }

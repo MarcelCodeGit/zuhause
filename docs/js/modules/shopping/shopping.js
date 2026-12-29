@@ -7,7 +7,7 @@ import {
   CATEGORIES, CATEGORY_BY_ID, norm, parseEntry, resolveEntry, resolveItem, searchCatalog, shelfOf, emojiChoices, orderedCategories, capitalize,
 } from './catalog.js';
 import { splitText, splitSpeech, previewEntries, speechSupported, listen } from './bulk.js';
-import { asLine, splitAnd, tidySpec } from './mengen.js';
+import { asLine, readNote, splitAnd, tidySpec, withNote } from './mengen.js';
 import { learnOrder, createWakeLock, listAsText, shareText } from './trip.js';
 import { STARTER_TEMPLATES } from './templates.js';
 import { parsedIngredients } from '../kitchen/common.js';
@@ -131,6 +131,7 @@ export default {
       if (!tile) return;
       if (longPressed) { longPressed = false; return; }
       const { kind, id } = tile.dataset;
+      if (e.target.closest('.t-more')) { openChoices(items.get(id)); return; }
       if (kind === 'active') checkItem(id);
       else if (kind === 'recent') reactivate(id);
       else if (kind === 'suggest') addSuggestion(Number(id));
@@ -224,13 +225,15 @@ export default {
         flash.add(existing.id);
         if (existing.deleted || existing.checked) {
           const before = { checked: existing.checked, deleted: existing.deleted, spec: existing.spec || '', added_by: existing.added_by ?? null };
-          patchItem(existing.id, { checked: false, deleted: false, added_by: me, spec: spec || (existing.deleted ? '' : existing.spec || '') });
+          patchItem(existing.id, { checked: false, deleted: false, added_by: me, spec: spec || (existing.deleted ? '' : readNote(existing.spec).rest) });
           if (!quiet) render();
           return () => patchItem(existing.id, before);
         }
-        if (spec && spec !== existing.spec) {
+        // Neue Menge, aber die notierte Marke bleibt: „1 Dose, Bonduelle …“ + „2 Dosen“ → „2 Dosen, Bonduelle …“
+        const next = spec && !readNote(spec).note ? withNote(spec, readNote(existing.spec).note?.text || '') : spec;
+        if (next && next !== existing.spec) {
           const before = { spec: existing.spec || '' };
-          patchItem(existing.id, { spec });
+          patchItem(existing.id, { spec: next });
           if (!quiet) render();
           return () => patchItem(existing.id, before);
         }
@@ -271,9 +274,11 @@ export default {
     function reactivate(id) {
       const it = items.get(id);
       if (!it) return;
-      patchItem(id, { checked: false, added_by: me });
+      const before = it.spec || '';
+      // Ein altes Angebot kommt nicht wieder mit, die Menge schon
+      patchItem(id, { checked: false, added_by: me, spec: readNote(before).rest });
       flash.add(id);
-      toast(`${it.name} wieder auf der Liste`, { actionLabel: 'Rückgängig', onAction: () => patchItem(id, { checked: true, added_by: it.added_by ?? null }) });
+      toast(`${it.name} wieder auf der Liste`, { actionLabel: 'Rückgängig', onAction: () => patchItem(id, { checked: true, spec: before, added_by: it.added_by ?? null }) });
     }
 
     async function clearRecent() {
@@ -337,7 +342,8 @@ export default {
           const boughtItems = items.all().filter((i) => i.list_id === t.listId && i.checked && !i.deleted && Date.parse(i.updated_at) >= t.startedAt);
           const bought = boughtItems.length;
           const mins = Math.max(1, Math.round((Date.now() - t.startedAt) / 60000));
-          const text = `Fertig! ${bought} Artikel in ${mins} Min.${learned ? ' Die Reihenfolge der Abteilungen ist jetzt wie euer Weg durch den Laden.' : ''}`;
+          const spent = spendCoupons(boughtItems);
+          const text = `Fertig! ${bought} Artikel in ${mins} Min.${spent ? ` ${spent} ${spent === 1 ? 'Coupon gilt' : 'Coupons gelten'} als eingelöst.` : ''}${learned ? ' Die Reihenfolge der Abteilungen ist jetzt wie euer Weg durch den Laden.' : ''}`;
           toast(text, learned
             ? { actionLabel: 'Rückgängig', duration: 7000, onAction: () => lists.patch(list.id, { category_order: before }) }
             : bought ? { actionLabel: 'In den Vorrat', duration: 9000, onAction: () => openToPantry(boughtItems) } : { duration: 4500 });
@@ -406,7 +412,7 @@ export default {
       const list = currentList();
       if (!list) return;
       if (!listItems(list.id).some((i) => !i.checked)) { toast('Die Liste ist leer.'); return; }
-      const result = await shareText({ title: list.name, text: listAsText(list, listItems(list.id), orderedCategories(list.category_order)) });
+      const result = await shareText({ title: list.name, text: listAsText(list, listItems(list.id), orderedCategories(list.category_order), infoOf) });
       if (result === 'copied') toast('Liste kopiert – jetzt einfach einfügen.');
       else if (result === 'failed') toast('Teilen hat auf diesem Gerät nicht geklappt.');
     }
@@ -501,7 +507,7 @@ export default {
       const list = currentList();
       const open = list ? listItems(list.id).filter((i) => !i.checked) : [];
       if (!open.length) { toast('Die Liste ist leer.'); return; }
-      editTemplate({ id: null, name: '', emoji: list.emoji || '📝', items: open.map((i) => asLine(i.name, i.spec)) });
+      editTemplate({ id: null, name: '', emoji: list.emoji || '📝', items: open.map((i) => asLine(i.name, readNote(i.spec).rest)) });
     }
     function editTemplate(tpl) {
       const nameIn = h('input', { class: 'input', value: tpl.name, maxlength: '60', placeholder: 'z. B. Wocheneinkauf' });
@@ -549,7 +555,7 @@ export default {
         const box = h('input', { type: 'checkbox', checked: r.selected, 'aria-label': `${r.item.name} in den Vorrat` });
         const row = h('label', { class: `bulk-row${r.selected ? '' : ' off'}` }, box,
           picture('emoji', r.item.name, r.item.emoji || CATEGORY_BY_ID[r.item.category]?.emoji || '🛍️'),
-          h('span', { class: 'grow' }, h('span', { class: 'b-name', text: r.item.name }), r.item.spec ? h('span', { class: 'b-spec', text: r.item.spec }) : null),
+          h('span', { class: 'grow' }, h('span', { class: 'b-name', text: r.item.name }), readNote(r.item.spec).rest ? h('span', { class: 'b-spec', text: readNote(r.item.spec).rest }) : null),
           r.had ? h('span', { class: 'pill', text: 'schon im Vorrat' }) : null);
         box.addEventListener('change', () => { r.selected = box.checked; row.classList.toggle('off', !r.selected); upd(); });
         return row;
@@ -563,7 +569,7 @@ export default {
         const chosen = rows.filter((r) => r.selected);
         for (const { item } of chosen) {
           if (have.has(norm(item.name))) continue;
-          pantry.insert({ name: item.name.slice(0, 60), emoji: item.emoji || '', category: item.category || 'sonstiges', spec: (item.spec || '').slice(0, 60), best_before: null });
+          pantry.insert({ name: item.name.slice(0, 60), emoji: item.emoji || '', category: item.category || 'sonstiges', spec: readNote(item.spec).rest.slice(0, 60), best_before: null });
         }
         sheet.close();
         toast(`${chosen.length} im Vorrat gemerkt`, { actionLabel: 'Zur Küche', onAction: () => ctx.navigate('#/kueche?tab=vorrat') });
@@ -625,7 +631,8 @@ export default {
         title: 'Artikel bearbeiten',
         body: [
           facts ? h('p', { class: 'hint', style: { margin: '0 0 12px' }, text: facts }) : null,
-          !item.checked && dealOf?.(item.name) ? h('p', { class: 'hint', style: { margin: '0 0 12px' }, text: `Im Angebot für ${dealOf(item.name).price}: ${dealOf(item.name).text}` }) : null,
+          !item.checked && infoOf(item).text ? h('p', { class: 'hint', style: { margin: '0 0 12px' }, text: `${infoOf(item).soon ? 'Ab Montag im Angebot' : 'Im Angebot'}${infoOf(item).price ? ` für ${infoOf(item).price}` : ''}: ${infoOf(item).text}` }) : null,
+          !item.checked && infoOf(item).others ? h('button', { class: 'chip-btn', type: 'button', style: { margin: '0 0 14px' }, onclick: () => { sheet.close(); openChoices(items.get(item.id)); } }, 'Andere Marke wählen', h('span', { class: 'muted', text: String(infoOf(item).others) })) : null,
           h('label', { class: 'field' }, h('span', { text: 'Name' }), nameIn),
           h('label', { class: 'field' }, h('span', { text: 'Menge / Notiz' }), specIn),
           h('label', { class: 'field' }, h('span', { text: 'Abteilung' }), catIn),
@@ -778,34 +785,104 @@ export default {
 
     // Preise aus dem laufenden Prospekt (Bereich „Angebote“). Die Warenkunde lädt erst, wenn es einen gibt
     const leaflets = ctx.collection('leaflets');
-    let dealOf = null;
-    let dealsFrom = null;
+    let deals = null;
+    let dealsFrom = '';
     async function loadDeals() {
       const today = todayISO();
-      const l = leaflets.all().find((x) => x.valid_from <= today && x.valid_to >= today && x.offers?.length) || null;
-      if (l === dealsFrom) return;
-      dealsFrom = l;
-      dealOf = null;
-      if (l) { try { dealOf = (await import('../angebote/vorlieben.js')).dealFinder(l.offers, ctx.household.settings?.essen); } catch { /* geht auch ohne Preise */ } }
+      const live = leaflets.all().filter((x) => x.valid_to >= today && x.offers?.length);
+      const now = live.find((x) => x.valid_from <= today) || null;
+      const next = live.find((x) => x.valid_from > today) || null;
+      const key = JSON.stringify([now, next].map((l) => l && [l.id, l.version, l.offers.length]).concat(ctx.household.settings?.essen || null));
+      if (key === dealsFrom) return;
+      dealsFrom = key;
+      deals = null;
+      if (now || next) { try { deals = (await import('../angebote/vorlieben.js')).dealFinder(now?.offers || [], ctx.household.settings?.essen, next?.offers || []); } catch { /* geht auch ohne Preise */ } }
       render();
+    }
+    // Eure Coupons aus der REWE App (Bereich „Angebote“). Das Zuordnen lädt erst, wenn es gültige gibt
+    let coupons = null;
+    let couponLib = null;
+    let couponsFrom = '';
+    async function loadCoupons() {
+      const raw = ctx.household.settings?.coupons;
+      const today = todayISO();
+      const key = JSON.stringify([today, raw || null]);
+      if (key === couponsFrom) return;
+      couponsFrom = key;
+      let next = null;
+      if (raw?.list?.some((c) => c.to >= today && !c.used)) { try { couponLib = await import('../angebote/coupons.js'); next = couponLib.couponFinder(couponLib.readCoupons(raw), today, me); } catch { /* geht auch ohne */ } }
+      if (!next && !coupons) return;
+      coupons = next?.count ? next : null;
+      render();
+    }
+    const couponOf = (item, product = '') => coupons?.forItem(item.name, product) || null;
+    const couponStore = async () => (await import('../angebote/speicher.js')).createCoupons(ctx);
+    // Was passt zu diesem Einkauf? Coupons für Artikel auf der Liste und im Wagen, dazu die für den ganzen Einkauf
+    function tripCoupons(all) {
+      if (!coupons) return [];
+      const here = all.filter((i) => !i.checked || (trip && Date.parse(i.updated_at) >= trip.startedAt));
+      return [...new Set([...coupons.totals, ...here.map((i) => couponOf(i, infoOf(i).product)).filter(Boolean)])];
+    }
+    async function openTripCoupons(list) {
+      const [{ openCoupons }, s] = await Promise.all([import('../angebote/coupon-blatt.js'), couponStore()]);
+      openCoupons(s, { only: new Set(list.map((c) => c.id)), title: 'Coupons für diesen Einkauf', onSaved: loadCoupons });
+    }
+    // Nach dem Einkauf gelten einmalige, aktivierte Coupons für Gekauftes als eingelöst. Unter „Eure Coupons“ lässt sich das zurücknehmen
+    function spendCoupons(bought) {
+      const ids = new Set(bought.map((i) => couponOf(i, infoOf(i).product)).filter((c) => c && c.n === 1 && c.on === true).map((c) => c.id));
+      if (ids.size) couponStore().then((s) => { s.saveCoupons((list) => list.map((c) => (ids.has(c.id) ? { ...c, used: todayISO() } : c))); loadCoupons(); });
+      return ids.size;
+    }
+
+    // Menge, Marke und Preis zu einem Artikel: die notierte Marke, solange sie gilt, sonst das günstigste Angebot. others = weitere passende
+    function infoOf(item) {
+      const { rest, note } = readNote(item.spec);
+      const plain = { rest, product: '', price: '', bonus: '', size: '', text: '', soon: false, others: 0 };
+      if (!deals) return note ? { ...plain, product: note.product, price: note.price != null ? `${note.price.toFixed(2).replace('.', ',')} €` : '', text: note.product, soon: note.soon } : plain;
+      const { list, current, soon } = deals.forItem(item.name, item.spec);
+      return current ? { ...plain, ...current, rest, soon, others: list.length - 1 } : plain;
+    }
+    const moreText = (n) => `+${n} weitere`;
+    // Andere Marke wählen. Sie steht danach in der Beschreibung und damit auf beiden Handys. Das günstigste gilt ohne Notiz, „ab Montag“ bleibt immer stehen
+    async function openChoices(item) {
+      if (!item || !deals) return;
+      const { list, current, soon } = deals.forItem(item.name, item.spec);
+      if (list.length < 2) return;
+      const { openAuswahl } = await import('../angebote/auswahl.js');
+      openAuswahl({ name: item.name, deals: list, current: current?.key, onPick: (d, cheapest) => {
+        const before = items.get(item.id)?.spec || '';
+        const plain = cheapest && !soon;
+        const spec = withNote(before, plain ? '' : d.note);
+        if (!plain && !readNote(spec).note) { toast('Die Beschreibung ist zu lang für eine Marke. Bitte kürzen.'); return; }
+        if (spec !== before) patchItem(item.id, { spec });
+        flash.add(item.id);
+        render();
+        toast(`${item.name}: ${d.product || d.name}`, spec !== before ? { actionLabel: 'Rückgängig', onAction: () => { patchItem(item.id, { spec: before }); render(); } } : {});
+      } });
     }
 
     function tile(item, kind) {
-      const deal = kind === 'active' ? dealOf?.(item.name) : null;
+      const { rest, product, price, bonus, soon, offer, others = 0 } = kind === 'active' ? infoOf(item) : { rest: readNote(item.spec).rest };
+      const badge = soon ? '' : price || (bonus ? 'Bonus' : '');
+      const cp = kind === 'active' ? couponOf(item, product) : null;
+      const cpText = cp ? couponLib.couponLabel(cp, { item: item.name, offer }) : '';
       const who = kind === 'active' ? whoOf(item) : null;
       const isTonight = kind === 'active' && tonight.has(norm(item.name));
       const fresh = kind === 'active' && isNew(item);
       const count = kind === 'recent' && recentMode === 'often' && item.buy_count > 1 ? `${item.buy_count}× gekauft` : '';
       return h('button', {
         class: `tile ${kind}${flash.has(item.id) ? ' flash' : ''}${fresh ? ' is-new' : ''}${isTonight ? ' tonight' : ''}`, type: 'button', dataset: { id: item.id, kind, cat: item.category || 'sonstiges' },
-        'aria-label': `${item.name}${item.spec ? `, ${item.spec}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}${isTonight ? ', für heute' : ''}${deal ? `, im Angebot für ${deal.price}` : ''}`,
+        'aria-label': `${item.name}${rest ? `, ${rest}` : ''}${who ? `, von ${who.name}` : ''}${fresh ? ', neu' : ''}${isTonight ? ', für heute' : ''}${badge ? `, im Angebot${price ? ` für ${price}` : ' mit Bonus'}` : ''}${product ? `, ${soon ? 'ab Montag ' : ''}${product}` : ''}${others ? `, ${others} weitere ${others === 1 ? 'Marke' : 'Marken'} im Angebot` : ''}${cp ? `, ${cpText}` : ''}`,
         title: kind === 'active' ? 'Antippen = gekauft · lange drücken = bearbeiten' : 'Antippen = wieder auf die Liste',
       },
       who ? h('span', { class: 't-who', 'aria-hidden': 'true', text: who.initial }) : fresh ? h('span', { class: 't-new', 'aria-hidden': 'true' }) : null,
-      deal ? h('span', { class: 't-deal', 'aria-hidden': 'true', text: deal.price }) : null,
+      badge ? h('span', { class: 't-deal', 'aria-hidden': 'true', text: badge }) : null,
       picture('t-emoji', item.name, item.emoji || CATEGORY_BY_ID[item.category]?.emoji || '🛍️'),
       h('span', { class: 't-name', text: item.name }),
-      item.spec ? h('span', { class: 't-spec', text: item.spec }) : count ? h('span', { class: 't-spec', text: count }) : null);
+      rest ? h('span', { class: 't-spec', text: rest }) : count ? h('span', { class: 't-spec', text: count }) : null,
+      product || soon ? h('span', { class: 't-brand', text: soon ? `ab Montag: ${product || price || 'Bonus'}` : product }) : null,
+      others ? h('span', { class: 't-more', text: moreText(others) }) : null,
+      cp ? h('span', { class: 't-coupon', text: cpText }) : null);
     }
 
     function catTitle(catId) {
@@ -833,7 +910,7 @@ export default {
           },
           picture('t-emoji', s.name, s.emoji),
           h('span', { class: 't-name', text: s.name }),
-          parsed.spec ? h('span', { class: 't-spec', text: parsed.spec }) : there?.spec ? h('span', { class: 't-spec', text: there.spec }) : null,
+          parsed.spec ? h('span', { class: 't-spec', text: parsed.spec }) : there && readNote(there.spec).rest ? h('span', { class: 't-spec', text: readNote(there.spec).rest }) : null,
           there ? h('span', { class: 't-mark' }, icon('check')) : null);
         })),
         h('p', { class: 'add-hint', text: parsed.spec
@@ -888,7 +965,10 @@ export default {
       }
       if (query.trim()) { renderSuggestions(all); return; }
       suggestions = [];
-      const parts = [shopperBanner(list), shopping ? tripBar(all, active) : null];
+      const mine = shopping ? tripCoupons(all) : [];
+      const todo = mine.filter((c) => c.on !== true).length;
+      const parts = [shopperBanner(list), shopping ? tripBar(all, active) : null,
+        todo ? h('button', { class: 'coupon-note', type: 'button', onclick: () => openTripCoupons(mine) }, icon('barcode'), h('span', { class: 'grow', text: `${todo} ${todo === 1 ? 'Coupon' : 'Coupons'} in der REWE App noch aktivieren` })) : null];
       if (!active.length) {
         parts.push(h('div', { class: 'empty' },
           h('div', { class: 'big', text: '🎉' }),
@@ -914,8 +994,13 @@ export default {
         // Im Laden: der nächste Artikel groß, ein Knopf für den Daumen
         if (shopping) {
           const now = order.find((i) => !skipped.has(i.id)) || order[0];
+          const nowInfo = infoOf(now);
+          const nowCoupon = couponOf(now, nowInfo.product);
           parts.push(h('div', { class: 'now' },
-            h('div', { class: 'now-item' }, h('span', { class: 'hint', text: (CATEGORY_BY_ID[now.category] || CATEGORY_BY_ID.sonstiges).name }), h('strong', { text: now.name }), now.spec ? h('span', { class: 'q', text: now.spec }) : null),
+            h('div', { class: 'now-item' }, h('span', { class: 'hint', text: (CATEGORY_BY_ID[now.category] || CATEGORY_BY_ID.sonstiges).name }), h('strong', { text: now.name }), nowInfo.rest ? h('span', { class: 'q', text: nowInfo.rest }) : null,
+              nowInfo.product || nowInfo.price ? h('span', { class: 'now-deal' }, nowInfo.product ? h('b', { text: nowInfo.product }) : null, h('span', { text: [nowInfo.soon ? 'erst ab Montag' : 'Im Angebot', nowInfo.size, nowInfo.price, nowInfo.bonus ? `${nowInfo.bonus} Bonus` : ''].filter(Boolean).join(' · ').replace(/ (€|Bonus)/g, '\u00a0$1') })) : null,
+              nowInfo.others ? h('button', { class: 'chip-btn now-more', type: 'button', onclick: () => openChoices(now) }, nowInfo.others === 1 ? 'Noch eine Marke im Angebot' : `Noch ${nowInfo.others} Marken im Angebot`, icon('down')) : null,
+              nowCoupon ? h('button', { class: 'now-coupon', type: 'button', onclick: () => openTripCoupons([nowCoupon]) }, h('b', { text: couponLib.couponLabel(nowCoupon, { item: now.name, offer: nowInfo.offer }) }), h('span', { text: `Aus der REWE App${nowCoupon.by && nowCoupon.by !== me ? ` von ${memberName(nowCoupon.by)}` : ''}, ${nowCoupon.on === true ? 'aktiviert' : 'noch aktivieren'}` })) : null),
             h('button', { class: 'now-btn', type: 'button', onclick: () => { skipped.delete(now.id); checkItem(now.id); } }, 'Im Wagen'),
             order.length > 1 ? h('button', { class: 'now-skip', type: 'button', onclick: () => { if (skipped.size >= order.length - 1) skipped.clear(); skipped.add(now.id); render(); } }, 'Später oder gibt es nicht') : null));
         }
@@ -947,12 +1032,14 @@ export default {
     // ---------- Start ----------
     const unsubs = [lists, items, overrides, plan, recipes].map((c) => c.subscribe(render));
     unsubs.push(leaflets.subscribe(loadDeals));
+    unsubs.push(ctx.onHouseholdChange(() => { loadDeals(); loadCoupons(); }));
     window.addEventListener('online', render);
     window.addEventListener('offline', render);
     const onVisibility = () => { if (document.visibilityState === 'hidden' && visible) markSeen(); };
     document.addEventListener('visibilitychange', onVisibility);
     const timer = setInterval(() => { if (visible && (trip || currentList()?.shopper_name)) render(); }, 60000);
     render();
+    loadCoupons();
     await Promise.all(['shopping_lists', 'shopping_items', 'catalog_overrides'].map((t) => ctx.collectionReady(t)));
     if (lists.serverLoaded && activeLists().length === 0) {
       lists.insert({ name: 'Einkauf', emoji: '🛒', position: 0, category_order: [], learn_order: true, deleted: false });
@@ -963,7 +1050,7 @@ export default {
     render();
 
     return {
-      show(params) { visible = true; loadSeen(currentList()?.id); render(); loadDeals(); takeHandoff(params); },
+      show(params) { visible = true; loadSeen(currentList()?.id); render(); loadDeals(); loadCoupons(); takeHandoff(params); },
       hide() { markSeen(); visible = false; window.ZuhauseTheme?.force(null); stopListening?.(); },
       destroy() {
         markSeen();

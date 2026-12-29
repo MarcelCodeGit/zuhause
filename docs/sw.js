@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v3.1.0';
+const VERSION = 'zuhause-v3.4.0';
 const KEEP = ['zuhause-share', 'zuhause-karte', 'zuhause-erde']; // Geteiltes, gemerkte Orte und die Erdkugel überleben Updates
 const SHELL = [
   './',
@@ -37,6 +37,12 @@ const SHELL = [
   'js/modules/angebote/gerichte.js',
   'js/modules/angebote/gerichte-liste.js',
   'js/modules/angebote/waren.js',
+  'js/modules/angebote/marke.js',
+  'js/modules/angebote/auswahl.js',
+  'js/modules/angebote/speicher.js',
+  'js/modules/angebote/coupons.js',
+  'js/modules/angebote/coupon-bild.js',
+  'js/modules/angebote/coupon-blatt.js',
   'js/modules/kitchen/kitchen.js',
   'js/modules/kitchen/plates.js',
   'js/modules/heute/heute.js',
@@ -152,16 +158,16 @@ async function cacheFirst(request) {
   return response;
 }
 
-// „Teilen“ aus einer anderen App: Text und Foto kurz auf dem Gerät ablegen, share.js holt sie ab und löscht sie
+// „Teilen“ aus einer anderen App: Text und Fotos kurz auf dem Gerät ablegen, share.js holt sie ab und löscht sie
 async function takeShare(request) {
   try {
     const form = await request.formData();
     const text = (k) => String(form.get(k) || '').slice(0, 20000);
-    const file = form.get('file');
+    const files = form.getAll('file').filter((f) => f && typeof f !== 'string' && f.size).slice(0, 12);
     await caches.delete('zuhause-share');
     const cache = await caches.open('zuhause-share');
-    if (file && typeof file !== 'string' && file.size) await cache.put('./shared-file', new Response(file, { headers: { 'Content-Type': file.type || 'image/jpeg' } }));
-    await cache.put('./shared-info', new Response(JSON.stringify({ title: text('title'), text: text('text'), url: text('url') }), { headers: { 'Content-Type': 'application/json' } }));
+    for (const [i, f] of files.entries()) await cache.put(`./shared-file${i || ''}`, new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg' } }));
+    await cache.put('./shared-info', new Response(JSON.stringify({ title: text('title'), text: text('text'), url: text('url'), files: files.map((f) => ({ name: String(f.name || '').slice(0, 200), type: f.type || 'image/jpeg', at: f.lastModified || 0 })) }), { headers: { 'Content-Type': 'application/json' } }));
   } catch { /* share.js meldet, dass nichts ankam */ }
   return Response.redirect('./?shared=1', 303);
 }

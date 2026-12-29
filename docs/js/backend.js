@@ -550,7 +550,7 @@ Rispentomaten|je 500-g-Schale|1.29||1 kg = 2.58|Herkunft: Spanien
 Rote Paprika|je 500-g-Netz|1.79||1 kg = 3.58|Herkunft: Spanien
 Hofgut Spaghetti oder Penne|je 500-g-Pckg.|0.79|1.39|1 kg = 1.58|versch. Sorten|0.1
 Casa Kidneybohnen|je 400-g-Dose|0.69||1 kg = 2.76||0.1
-Goldmais|je 300-g-Dose|0.89||1 kg = 2.97||0.1
+Casa Goldmais|je 300-g-Dose|0.89||1 kg = 2.97||0.1
 Weiche Wraps|je 6-St.-Pckg.|1.49|||
 Avocado|je St.|0.89|||Herkunft: Peru
 Serrano Schinken|je 100-g-Pckg.|1.99|2.79|1 kg = 19.90|luftgetrocknet

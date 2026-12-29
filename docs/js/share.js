@@ -113,9 +113,12 @@ export async function takeShared() {
   if (s.stored) { // vom Service Worker abgelegt (Text und/oder Foto)
     try {
       const cache = await caches.open('zuhause-share');
-      const info = await cache.match('./shared-info'); const file = await cache.match('./shared-file');
+      const info = await cache.match('./shared-info');
       s = info ? await info.json() : null;
-      if (s && file) s.file = await file.blob();
+      const files = [];
+      // Name und Zeit gehören dazu: „Screenshot_2026-12-28…_de.rewe.app.mobile.jpg“ verrät App und Tag
+      for (const [i, f] of (s?.files || []).entries()) { const hit = await cache.match(`./shared-file${i || ''}`); if (hit) files.push(new File([await hit.blob()], f.name || 'bild.jpg', { type: f.type, lastModified: f.at || Date.now() })); }
+      if (s) { s.files = files; if (files.length) s.file = files[0]; }
       await caches.delete('zuhause-share');
     } catch { s = null; }
     if (!s) { toast('Das Teilen hat nicht geklappt. Bitte nochmal versuchen.'); return null; }
@@ -130,7 +133,16 @@ export function stash(q) {
 // ---------- Fenster ----------
 const KINDS = [['rezept', 'Rezept', 'pot'], ['anschaffung', 'Anschaffung', 'home'], ['termin', 'Termin', 'calendar'], ['date', 'Date-Idee', 'heart'], ['reise', 'Reise', 'plane'], ['einkauf', 'Einkauf', 'cart']];
 
+// Screenshots der Coupons aus der REWE App: lesen, prüfen, merken (Bereich „Angebote“)
+const COUPONS = /(?:einmal|mehrfach|\d\s?x)\s*anwendbar/i;
+async function openCouponShots(ctx, files) {
+  const [{ importShots }, { createCoupons }] = await Promise.all([import('./modules/angebote/coupon-blatt.js'), import('./modules/angebote/speicher.js')]);
+  importShots(createCoupons(ctx), files, { onSaved: () => ctx.navigate('#/angebote') });
+}
+
 export async function openShare(ctx, shared) {
+  const shots = shared.files?.length ? shared.files : shared.file ? [shared.file] : [];
+  if (shots.some((f) => /rewe/i.test(f.name || ''))) { openCouponShots(ctx, shots); return; }
   let info = classify(shared);
   if (info.host.includes('skyscanner')) { // genau diesen Flug beobachten
     const { parseFlightLink, openFlightLink } = await import('./modules/travel/link.js');
@@ -239,6 +251,7 @@ export async function openShare(ctx, shared) {
       const { recognize } = await import('./modules/wir/ocr.js');
       shared.text = [shared.text, await recognize(shared.file, (p) => { status = `Text wird gelesen … ${p} %`; const s = src.querySelector('[role=status]'); if (s) s.textContent = status; })].filter(Boolean).join('\n');
       shared.photo = true;
+      if (COUPONS.test(shared.text) && !closed) { sheet.close(); openCouponShots(ctx, shots); return; }
       again(null);
       if (!shared.text.trim() && !closed) { status = 'Kein Text gefunden. Bitte selbst eintragen.'; draw(); }
     } catch { if (!closed) { status = 'Der Text konnte nicht gelesen werden.'; draw(); } }

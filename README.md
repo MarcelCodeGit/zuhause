@@ -159,7 +159,8 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - **🎤 Mikrofon im Suchfeld:** „Milch, Eier und zwei Liter Wasser“ sagen. Ein einzelner Artikel landet direkt auf der Liste, mehrere erst in der Vorschau. (Gibt es nur in Browsern mit Spracherkennung, z. B. Chrome, Edge und Safari.)
 - **Einkaufen** oben: startet den Einkaufsmodus. Der Bildschirm bleibt an, oben steht „5 von 12“, und deine Freundin sieht in ihrer App „… kauft gerade ein“ – was sie jetzt einträgt, siehst du sofort. Mit **Fertig** endet der Einkauf. Dabei **lernt die App die Reihenfolge**, in der ihr die Abteilungen abgehakt habt, und sortiert die Liste beim nächsten Mal so (abschaltbar unter ⋮ → Reihenfolge im Laden).
 - **Wer hat was eingetragen:** Kacheln vom anderen Handy tragen dessen Initiale. Was neu ist, seit du die Liste zuletzt angeschaut hast, ist orange markiert.
-- **Gelber Preis auf einer Kachel:** Der Artikel ist diese Woche im Prospekt eures Marktes. Lange drücken zeigt, welches Produkt gemeint ist.
+- **Gelber Preis und Marke auf einer Kachel:** Der Artikel ist diese Woche im Prospekt eures Marktes, und darunter steht, welches Produkt gemeint ist („Kerrygold Extra Ungesalzen“). Im Einkaufsmodus steht es groß unter dem Artikel, samt Packungsgröße. Habt ihr selbst eine Marke notiert („Barilla“), zählt nur ein Angebot dieser Marke. Ist das Angebot vorbei, verschwindet der Hinweis von selbst.
+- **„+2 weitere“ auf einer Kachel:** Mehrere Produkte im Prospekt passen zum Artikel. Die Kachel zeigt das günstigste, gemessen am Preis pro Kilo oder Liter. Tippt auf den Hinweis, um alle mit Preis und Packungsgröße zu sehen und eine andere Marke zu wählen. Die Wahl steht danach in der Beschreibung und damit auf beiden Handys. Dasselbe geht im Einkaufsmodus, beim Bearbeiten eines Artikels und bei den Zutaten eines Gerichts.
 - **Nachricht aufs Handy:** Trägt eine Person etwas ein oder streicht etwas, bekommt die andere eine Nachricht. Nur beim ersten Artikel, danach ist Ruhe, bis eine Stunde lang nichts mehr geändert wurde. Unter **Mehr → Nachrichten an dich** abschaltbar, dort gibt es auch einen Test-Knopf.
 - **⋮ oben rechts:** Mehrere auf einmal, Spracheingabe, Einkaufsmodus, **Liste teilen** (als Text, z. B. für WhatsApp) und die **Reihenfolge der Abteilungen** von Hand festlegen (pro Liste).
 - **Listenname oben antippen:** Listen wechseln, neu anlegen oder umbenennen.
@@ -172,8 +173,12 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 - **Diese Woche, nächste Woche:** Die beiden Häkchen oben legen fest, welcher Prospekt zählt, auch beide zusammen. Der nächste erscheint am Samstag, am Sonntag gilt der alte nicht mehr. Bei beiden steht an jedem Gericht dabei, in welcher Woche es passt.
 - **Vorspeise, Hauptspeise, Nachtisch:** wählt ihr über den Gerichten. Eigene Rezepte ordnet die App nach dem Titel ein („Käsekuchen“ zum Nachtisch). Stimmt es nicht, hilft das Schlagwort „Nachtisch“, „Vorspeise“ oder „Hauptspeise“ im Rezept.
 - **Welche Gerichte sollen oben stehen?** **Viel Rabatt** zählt die Zutaten mit Aktionspreis, **Viel REWE Bonus** die mit Bonus (Zeichen **B**). Beide Häkchen zählen zusammen. **Rabatt und Bonus zugleich** zeigt nur Gerichte, in denen beides steckt. Euer Geschmack gilt immer. Ohne Häkchen mischt die App nach Geschmack, Vorrat und Angebot. Die Häkchen gelten für euch beide und für die Nachricht am Samstag.
-- **Gerichte:** antippen zeigt Zutaten (mit Angebotspreis), Zubereitung, **Einplanen** und **Zutaten**. **Andere Ideen** tauscht die Auswahl (mit Häkchen: **Mehr Gerichte** verlängert die Liste), **Woche füllen** verteilt sie auf freie Abende. Eingeplantes landet auch bei euren Rezepten.
-- **Alle Angebote:** nach Abteilung oder über die Suche. Das Plus legt den Artikel mit Marke und Preis auf die Liste.
+- **Gerichte:** antippen zeigt Zutaten (mit Angebotspreis), Zubereitung, **Einplanen** und **Zutaten** (legt Menge, Marke und Preis auf die Liste, bei Gerichten der nächsten Woche mit „ab Montag“). **Andere Ideen** tauscht die Auswahl (mit Häkchen: **Mehr Gerichte** verlängert die Liste), **Woche füllen** verteilt sie auf freie Abende. Eingeplantes landet auch bei euren Rezepten.
+- **Eure Coupons aus der REWE App:** Macht in der REWE App unter „Bonus“ → „Coupons“ Screenshots, bis jeder Coupon einmal ganz zu sehen war (ein langer Bildlauf-Screenshot geht auch). Dann entweder direkt **an Zuhause teilen** oder hier **Coupons aus der REWE App** antippen und die Bilder auswählen. Zuhause liest Artikel, Bonus, Mindesteinkauf, Gültigkeit und ob der Coupon schon aktiviert ist. Kurz prüfen, übernehmen, fertig. Gelesen wird auf dem Handy, die Bilder werden nicht hochgeladen.
+  - Die Coupons zählen beim Häkchen **Viel REWE Bonus** mit und stehen gestrichelt an Gerichten, Zutaten und auf der Einkaufsliste.
+  - Im Einkaufsmodus erinnert die App an alles, was in der REWE App **noch zu aktivieren** ist. Aktivieren geht nur dort, danach hier abhaken.
+  - Nach dem Einkauf gelten einmalige Coupons für Gekauftes als eingelöst (unter „Eure Coupons“ mit „Doch nicht“ zurücknehmen). Abgelaufene verschwinden von selbst.
+- **Alle Angebote:** nach Abteilung oder über die Suche. Das Plus legt den Artikel mit Marke und Preis auf die Liste. Antippen zeigt das Angebot und welche anderen Marken im Prospekt auch passen.
 - Die App liest den Prospekt automatisch aus. Preise sind ohne Gewähr, es gilt der Preis im Markt. Ist die App bei einem Preis nicht sicher, steht dort „Preis im Prospekt“.
 
 **Küche**
@@ -257,6 +262,12 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 3.4** (Coupons aus der REWE App per Screenshot) braucht nur die ZIP. Sie enthält auch 3.1 bis 3.3.
+
+**Version 3.3** (mehrere passende Marken zu einem Artikel, andere Marke wählen, Kacheln überlappen nicht mehr) braucht nur die ZIP. Sie enthält auch 3.1 und 3.2.
+
+**Version 3.2** (Marke zum Angebot auf der Einkaufsliste, im Einkaufsmodus und bei den Gerichten) braucht nur die ZIP. Sie enthält auch 3.1.
 
 **Version 3.1** (Mengenangaben in der Beschreibung, Gerichte nach Rabatt und Bonus, Vorspeisen und Nachtische) braucht nur die ZIP, wenn 3.0 samt `schema.sql` schon läuft. Sonst gilt zusätzlich der Hinweis zu 3.0.
 

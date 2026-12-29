@@ -300,9 +300,31 @@ export function readAmount(spec) {
 }
 // Artikel als eine Textzeile, die sich eindeutig wieder lesen lässt: „Kaffeebohnen (0,5 Packung offen)“
 export const asLine = (name, spec) => (spec ? `${name} (${String(spec).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()})` : name);
+// ---------- Angebot in der Beschreibung: „1 Dose, Bonduelle Goldmais 1,11 €“ ----------
+const NOTE = /^(ab Montag )?(.+?) (?:(\d{1,3},\d\d) €|(mit Bonus))$/;
+// → { rest: '1 Dose', note: { product, price, soon, text } | null }
+export function readNote(spec) {
+  const parts = splitCommas(spec);
+  const i = parts.findIndex((p) => NOTE.test(p));
+  if (i < 0) return { rest: spec || '', note: null };
+  const m = parts[i].match(NOTE);
+  return { rest: parts.filter((_, j) => j !== i).join(', '), note: { product: m[2], price: m[3] ? Number(m[3].replace(',', '.')) : null, soon: Boolean(m[1]), text: parts[i] } };
+}
+// Menge und Angebot zusammen, höchstens 60 Zeichen. Der Preis am Ende bleibt immer stehen
+export function withNote(spec, note) {
+  const { rest } = readNote(spec);
+  if (!note) return rest;
+  const room = 60 - (rest ? rest.length + 2 : 0);
+  const m = note.match(/^(.*?)( (?:\d{1,3},\d\d €|mit Bonus))$/);
+  const short = note.length <= room || !m ? note : `${m[1].slice(0, Math.max(0, room - m[2].length)).trim()}${m[2]}`;
+  return short.length > room || short.length < 8 ? rest : [rest, short].filter(Boolean).join(', ');
+}
+
 // Zwei Mengen desselben Artikels: „1 Dose“ + „1 Dose“ = „2 Dosen“, sonst „1 Dose + 200 g“
 export function addSpecs(a, b) {
   if (!a || !b) return a || b || '';
+  const p = readNote(a); const q = readNote(b);
+  if (p.note || q.note) return withNote(addSpecs(p.rest, q.rest), (p.note || q.note).text);
   const x = readAmount(a); const y = readAmount(b);
   const whole = (s) => splitCommas(s).length === 1;
   if (x?.exact && y?.exact && whole(a) && whole(b) && x.unit === y.unit && x.look === y.look) { const n = x.value + y.value; return [fmtNumber(n), x.look, x.unit ? unitWord(x.unit, n) : ''].filter(Boolean).join(' '); }

@@ -2,6 +2,8 @@
 // Rein und ohne Oberfläche. Ohne die Gerichteliste, damit die Einkaufsliste schnell bleibt.
 import { norm } from '../shopping/catalog.js';
 import { canonical, classify, fits, keysOf } from './waren.js';
+import { brandIn, productFor } from './marke.js';
+import { readNote } from '../shopping/mengen.js';
 
 export const ZIELE = { g: 'Günstig', e: 'Viel Eiweiß', l: 'Leicht', s: 'Schnell' };
 export const ZEITEN = [20, 30, 45, 90];
@@ -103,10 +105,29 @@ export function offerBlocked(offer, taste) {
 // Steht ausdrücklich „Lachs“ auf der Liste, zählt das Lachs-Angebot trotzdem.
 const wrongMeat = (o, name, taste) => { const bad = badMeat(new Set(traits(o.n)), taste); return Boolean(bad) && !traits(name).includes(bad); };
 // ---------- Angebote vorbereiten ----------
+// Grundpreis zum Vergleichen, aus „1 kg = 10.60“ oder aus „je 150-g-Pckg.“. null = lässt sich nicht berechnen
+const num = (t) => Number(String(t).replace(',', '.'));
+const SIZE = { kg: ['kg', 1], g: ['kg', 0.001], l: ['Liter', 1], ml: ['Liter', 0.001], cl: ['Liter', 0.01], wl: ['Wäsche', 1], st: ['Stück', 1], 'stück': ['Stück', 1], rollen: ['Rolle', 1] };
+export function baseOf({ p, u, q }) {
+  if (p == null) return null;
+  let m = String(u || '').match(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l|WL|St)\.?\s*=\s*(\d+(?:[.,]\d+)?)/i);
+  if (m) { const [unit, f] = SIZE[m[2].toLowerCase()]; return { unit, price: num(m[3]) / (num(m[1]) * f) }; }
+  m = String(q || '').match(/(?:(\d+)\s*x\s*)?(\d+(?:[.,]\d+)?)[\s-]*(kg|g|ml|cl|l|WL|St|Stück|Rollen)(?![a-zäöüß])/i);
+  if (m) { const [unit, f] = SIZE[m[3].toLowerCase()]; const amount = (Number(m[1]) || 1) * num(m[2]) * f; return amount > 0 ? { unit, price: p / amount } : null; }
+  return /^je (St|Stück)\b/i.test(q || '') ? { unit: 'Stück', price: p } : null;
+}
+// Günstigstes zuerst: nach Grundpreis, wenn er sich vergleichen lässt, sonst nach Preis. Ohne Preis ans Ende
+export function byPrice(list) {
+  const count = {};
+  for (const o of list) if (o.base) count[o.base.unit] = (count[o.base.unit] || 0) + 1;
+  const unit = Object.keys(count).filter((k) => count[k] > 1).sort((a, b) => count[b] - count[a])[0];
+  const rank = (o) => (o.p == null ? 2 : unit && o.base?.unit !== unit ? 1 : 0);
+  return [...list].sort((a, b) => rank(a) - rank(b) || (unit && rank(a) === 0 ? a.base.price - b.base.price : 0) || (a.p ?? 99) - (b.p ?? 99));
+}
 export function prepare(offers) {
   return (offers || []).map((o) => {
     const names = o.g?.length ? o.g : classify(o.n, o.d || '').names;
-    return { ...o, names, keys: keysOf(names), own: keysOf(names, { parents: false }) };
+    return { ...o, names, keys: keysOf(names), own: keysOf(names, { parents: false }), base: baseOf(o) };
   });
 }
 
@@ -122,7 +143,7 @@ export function matchList(offers, items, tasteRaw = null) {
   for (const i of [...live].sort((a, b) => a.checked - b.checked || (b.buy_count || 0) - (a.buy_count || 0))) {
     const key = canonical(i.name) || norm(i.name);
     if (seen.has(key) || (i.checked && ((i.buy_count || 0) < 2 || openKeys.has(key)))) continue;
-    const hits = offers.filter((o) => fits(o.keys, i.name) && !wrongMeat(o, i.name, taste)).sort((a, b) => (a.p ?? 99) - (b.p ?? 99));
+    const hits = byPrice(offers.filter((o) => fits(o.keys, i.name) && !wrongMeat(o, i.name, taste)));
     if (!hits.length) continue;
     seen.add(key);
     (i.checked ? often : open).push({ item: i, offers: hits });
@@ -130,16 +151,49 @@ export function matchList(offers, items, tasteRaw = null) {
   return { open, often };
 }
 
-// Für die Kacheln der Einkaufsliste: Name → günstigstes passendes Angebot
-export function dealFinder(rows, tasteRaw) {
+// Ein Angebot, wie es an einem Artikel steht
+export function dealOf(o, name, { soon = false } = {}) {
+  const product = productFor(o, name);
+  return { offer: o, key: `${norm(product || o.n)}|${o.p ?? ''}`, name: String(o.n).split(/ oder /)[0], product, p: o.p ?? null, price: o.p != null ? euro(o.p) : '', bonus: o.b ? euro(o.b) : '', size: o.q || '', base: o.base ? `${euro(o.base.price)} pro ${o.base.unit}` : '', text: [o.n, o.q].filter(Boolean).join(' · '), note: offerNote(o, name, { soon }) };
+}
+// Alle passenden Angebote, günstigstes zuerst, jedes Produkt einmal
+export function dealsFrom(list, name, opts) {
+  const seen = new Set();
+  return byPrice(list).map((o) => dealOf(o, name, opts)).filter((d) => !seen.has(d.key) && seen.add(d.key));
+}
+
+// Für die Einkaufsliste: forItem(Name, Beschreibung) → { list, current, soon }. current = notierte Marke, solange sie gilt, sonst das günstigste.
+// Steht eine Marke von Hand in der Beschreibung („Barilla“), zählen nur Angebote dieser Marke.
+// state(note) → 'now' | 'next' | 'old': gilt das notierte Angebot gerade, erst nächste Woche oder nicht mehr?
+export function dealFinder(rows, tasteRaw, later = []) {
   const taste = readTaste(tasteRaw);
-  const offers = prepare(rows).filter((o) => o.p != null).sort((a, b) => a.p - b.p);
+  const usable = (list) => prepare(list).filter((o) => o.p != null || o.b);
+  const now = usable(rows);
+  const next = usable(later);
   const memo = new Map();
-  return (name) => {
-    const k = norm(name);
-    if (!memo.has(k)) { const o = offers.find((x) => fits(x.keys, name) && !wrongMeat(x, name, taste)); memo.set(k, o ? { price: euro(o.p), text: [o.n, o.q].filter(Boolean).join(' · ') } : null); }
-    return memo.get(k);
-  };
+  // „Bonduelle Kidney Bohnen 1,11 €“ gehört zu „Bonduelle Goldmais oder Kidney Bohnen“ für 1,11 €
+  const noted = (list, note) => { const words = norm(note.product).split(' '); return list.find((o) => { const have = norm(o.n).split(' '); return (note.price == null ? Boolean(o.b) : o.p === note.price) && words.every((w) => have.some((x) => x.startsWith(w))); }); };
+  const state = (note) => (noted(now, note) ? 'now' : noted(next, note) ? 'next' : 'old');
+  function forItem(name, spec = '') {
+    const k = `${norm(name)}|${spec}`;
+    if (memo.has(k)) return memo.get(k);
+    const { rest, note } = readNote(spec);
+    const soon = Boolean(note) && state(note) === 'next';
+    const source = soon ? next : now;
+    const brand = brandIn(rest);
+    const fit = source.filter((x) => fits(x.keys, name) && !wrongMeat(x, name, taste) && (!brand || norm(x.n).includes(brand)));
+    const mine = note ? noted(source, note) : null;
+    const list = dealsFrom(mine && !fit.includes(mine) ? [...fit, mine] : fit, name, { soon });
+    const out = { list, soon, current: (mine && list.find((d) => d.key === dealOf(mine, name).key)) || list[0] || null };
+    memo.set(k, out);
+    return out;
+  }
+  return { forItem, state, find: (name, rest = '') => forItem(name, rest).current };
+}
+// Notiz für die Einkaufsliste: „Bonduelle Goldmais 1,11 €“, für den nächsten Prospekt mit „ab Montag“
+export function offerNote(o, name = '', { soon = false } = {}) {
+  const product = productFor(o, name) || String(o.n).split(/ oder /)[0].replace(/,(?!\d)/g, ' ').trim();
+  return `${soon ? 'ab Montag ' : ''}${product} ${o.p != null ? euro(o.p) : 'mit Bonus'}`;
 }
 
 export const euro = (p) => (p == null ? '' : `${Number(p).toFixed(2).replace('.', ',')} €`);

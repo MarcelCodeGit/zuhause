@@ -4,7 +4,7 @@ import { norm } from '../shopping/catalog.js';
 import { parseIngredient } from '../kitchen/ingredients.js';
 import { LISTE } from './gerichte-liste.js';
 import { canonical, classify, fits, fitsDish, keysOf } from './waren.js';
-import { badMeat, euro, HACK, LEER, matchList, offerBlocked, readTaste, traits } from './vorlieben.js';
+import { badMeat, byPrice, euro, HACK, LEER, matchList, offerBlocked, readTaste, traits } from './vorlieben.js';
 export * from './vorlieben.js';
 export { fits, keysOf };
 
@@ -112,6 +112,9 @@ export function situation({ tasteRaw, pantry = [], plan = [], recipes = [], toda
   };
 }
 
+// Salz und Zwiebeln hat man da, Butter und Öl kauft man auch gezielt im Angebot
+const worthIt = (i) => !i.staple || ['butter', 'mehl', 'olivenol', 'sonnenblumenol'].includes(i.key);
+
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
 
 // Was zählt nach oben? null = keine Häkchen. „Beides“ allein zählt Rabatt und Bonus zusammen
@@ -132,12 +135,12 @@ export function offersFor(dish, offers, taste = LEER, index = new Map()) {
   const want = wants(taste);
   const gain = (o) => (want ? ((want.rabatt || want.both) && o.p != null ? 1 : 0) + ((want.bonus || want.both) && o.b ? 1 : 0) : 0);
   for (const i of dish.ingredients) {
-    if (i.staple && !['butter', 'mehl', 'olivenol', 'sonnenblumenol'].includes(i.key)) continue;
+    if (!worthIt(i)) continue;
     let hit = index.get(i.raw);
     if (!hit) {
       const exact = (o) => (o.names[0] && canonical(o.names[0]) === i.key ? 0 : o.own.has(i.key) ? 1 : 2);
-      const list = offers.filter((o) => fitsDish(o.own, i.name) || (mixed && i.key === 'rinderhack' && o.own.has('hackfleisch'))).sort((x, y) => gain(y) - gain(x) || exact(x) - exact(y) || (x.p ?? 99) - (y.p ?? 99));
-      hit = { best: list[0] || null, deal: list.find((o) => o.p != null) || null, bonus: list.find((o) => o.b) || null };
+      const list = byPrice(offers.filter((o) => fitsDish(o.own, i.name) || (mixed && i.key === 'rinderhack' && o.own.has('hackfleisch')))).sort((x, y) => gain(y) - gain(x) || exact(x) - exact(y));
+      hit = { list, best: list[0] || null, deal: list.find((o) => o.p != null) || null, bonus: list.find((o) => o.b) || null };
       index.set(i.raw, hit);
     }
     if (hit.best) out.push({ ingredient: i, offer: hit.best, hit });
@@ -154,7 +157,10 @@ export function offersFor(dish, offers, taste = LEER, index = new Map()) {
   return out;
 }
 
-export function rate(dish, { offers, taste, pantry = [], recent = [], month = 0, week = '', index }) {
+// Zutaten, für die ihr einen Coupon aus der REWE App habt. coupons = couponFinder(…) aus coupons.js
+export const couponsIn = (dish, coupons) => (coupons ? dish.ingredients.filter(worthIt).map((i) => ({ ingredient: i, coupon: coupons.forDish(i.name) })).filter((x) => x.coupon) : []);
+
+export function rate(dish, { offers, taste, pantry = [], recent = [], month = 0, week = '', index, coupons = null }) {
   if (blocked(dish, taste, month)) return null;
   const used = offersFor(dish, offers, taste, index);
   let score = 0;
@@ -162,6 +168,8 @@ export function rate(dish, { offers, taste, pantry = [], recent = [], month = 0,
   for (const { ingredient } of used) {
     if (ingredient.main) { score += mains ? 2 : 3; mains++; } else score += ingredient.staple ? 0.3 : 0.8;
   }
+  const extra = couponsIn(dish, coupons);
+  for (const { ingredient } of extra) score += ingredient.main ? 1.5 : 0.5;
   const have = [];
   for (const p of pantry) {
     const i = dish.ingredients.find((x) => !x.staple && (p.keys.has(x.key) || p.keys.has(x.raw)));
@@ -173,9 +181,9 @@ export function rate(dish, { offers, taste, pantry = [], recent = [], month = 0,
   for (const z of taste.ziele) if (z === 's' ? dish.minutes <= 25 : dish.flags.has(z)) score += 1.1;
   if (taste.gern.includes(dish.id)) score += 2;
   if (dish.own) score += dish.favorite ? 2 : 1;
-  // Zutaten mit Aktionspreis und Zutaten mit REWE Bonus. Was gerade erst auf dem Plan stand, rutscht ans Ende
+  // Zutaten mit Aktionspreis und Zutaten mit REWE Bonus, ob aus dem Prospekt oder mit Coupon. Was gerade erst auf dem Plan stand, rutscht ans Ende
   const deals = used.filter((u) => u.offer.p != null).length;
-  const bonuses = used.filter((u) => u.offer.b).length;
+  const bonuses = new Set([...used.filter((u) => u.offer.b), ...extra].map((u) => u.ingredient)).size;
   const want = wants(taste);
   const again = recent.includes(norm(dish.title));
   const rank = !want || again ? 0 : (want.rabatt ? deals : 0) + (want.bonus ? bonuses : 0);
@@ -183,7 +191,7 @@ export function rate(dish, { offers, taste, pantry = [], recent = [], month = 0,
   const long = dish.minutes > taste.zeit;
   if (long) score -= dish.minutes > taste.zeit * 1.6 ? 5 : 2.5;
   if (again) score -= 6;
-  return { dish, used, have, mains, long, deals, bonuses, rank, score: score + hash(week + dish.id) * 1.8 };
+  return { dish, used, extra, have, mains, long, deals, bonuses, rank, score: score + hash(week + dish.id) * 1.8 };
 }
 
 // Die besten Ideen für eine Woche, bunt gemischt: nicht viermal Nudeln und so oft Hackfleisch, wie ihr es mögt.
@@ -204,7 +212,7 @@ export function suggest({ dishes = GERICHTE, count = 6, skip = [], kurs = 'h', n
   const [least, most] = kurs !== 'h' ? [0, count] : meat ? HACK[taste.hack].map((n) => Math.max(0, n - hackPlanned)) : [0, 0];
   // Hackgerichte bleiben auch ohne Angebot im Topf, sonst fehlen sie in Wochen ohne Hack im Prospekt
   if (want?.both) pool = pool.filter((r) => r.deals && r.bonuses);
-  else if (needOffer && !want) { const hits = pool.filter((r) => r.used.some((u) => u.ingredient.main)); if (hits.length >= count) pool = pool.filter((r) => hits.includes(r) || isHack(r.dish)); }
+  else if (needOffer && !want) { const hits = pool.filter((r) => [...r.used, ...r.extra].some((u) => u.ingredient.main)); if (hits.length >= count) pool = pool.filter((r) => hits.includes(r) || isHack(r.dish)); }
   const out = [];
   while (out.length < count && pool.length) {
     const hack = out.filter((r) => isHack(r.dish)).length;

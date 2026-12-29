@@ -69,6 +69,21 @@ async function route() {
   }
 }
 
+// Zurück in der App: Hat die andere Person inzwischen Vorlieben oder Coupons geändert? Nur dann neu zeichnen
+let looked = 0;
+async function refreshHousehold() {
+  if (document.visibilityState !== 'visible' || !shell || !state.user || !navigator.onLine || Date.now() - looked < 30000) return;
+  looked = Date.now();
+  const result = await backend.loadHousehold(state.user.id).catch(() => null);
+  if (!result || !shell || result.household.id !== state.household?.id) return;
+  if (JSON.stringify([result.household, result.members]) === JSON.stringify([state.household, state.members])) return;
+  store.set(`zuhause:household:${state.user.id}`, result);
+  state.household = result.household;
+  state.members = result.members;
+  shell.householdChanged();
+}
+document.addEventListener('visibilitychange', refreshHousehold);
+
 // ---------- Anmeldung ----------
 function renderAuth() {
   let mode = 'signin';
@@ -190,6 +205,7 @@ function renderShell() {
     signOut,
     reloadHousehold: () => route(),
     onHouseholdChange(fn) { householdListeners.add(fn); return () => householdListeners.delete(fn); },
+    householdChanged: () => shell?.householdChanged(),
     setBadge(id, count) {
       const el = badges.get(id);
       if (el) { el.textContent = count > 99 ? '99+' : String(count); el.hidden = !count; el.title = `${count} offen`; }

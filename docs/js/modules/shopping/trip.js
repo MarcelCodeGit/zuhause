@@ -35,7 +35,8 @@ export function createWakeLock() {
 }
 
 // Liste als Text, z. B. für WhatsApp
-export function listAsText(list, items, order) {
+// infoOf: Menge und Marke aus dem Prospekt, z. B. „• Mais (1 Dose, Bonduelle Goldmais 1,11 €)“
+export function listAsText(list, items, order, infoOf = (i) => ({ rest: i.spec })) {
   const active = items.filter((i) => !i.checked && !i.deleted);
   const lines = [`${list.emoji || '🛒'} ${list.name} – ${active.length} ${active.length === 1 ? 'Artikel' : 'Artikel'}`];
   for (const catId of order) {
@@ -43,7 +44,11 @@ export function listAsText(list, items, order) {
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (!group.length) continue;
     lines.push('', `${CATEGORY_BY_ID[catId].emoji} ${CATEGORY_BY_ID[catId].name}`);
-    for (const it of group) lines.push(`• ${it.name}${it.spec ? ` (${it.spec})` : ''}`);
+    for (const it of group) {
+      const { rest, product, price, soon } = infoOf(it);
+      const extra = [rest, product ? [soon ? 'ab Montag' : '', product, price].filter(Boolean).join(' ') : ''].filter(Boolean).join(', ');
+      lines.push(`• ${it.name}${extra ? ` (${extra})` : ''}`);
+    }
   }
   return lines.join('\n');
 }

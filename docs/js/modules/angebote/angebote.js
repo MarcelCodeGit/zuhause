@@ -6,11 +6,14 @@ import { CATEGORIES, CATEGORY_BY_ID, norm } from '../shopping/catalog.js';
 import { dateOf } from '../kitchen/common.js';
 import { switcher } from '../anschaffungen/anschaffungen.js';
 import { classify } from './waren.js';
-import { euro, matchList, OBEN, offerBlocked } from './vorlieben.js';
+import { euro, matchList, OBEN, offerBlocked, offerNote } from './vorlieben.js';
 import { KURSE, suggest } from './gerichte.js';
-import { createStand, offerNote } from './stand.js';
+import { createStand } from './stand.js';
+import { brandFor } from './marke.js';
 import { bonusMark, factsOf, openDish, openWeek, pic } from './gericht.js';
 import { openDishes, openTaste } from './geschmack.js';
+import { appliesTo, couponFor, couponLabel, untilText, valueText } from './coupons.js';
+import { openCoupons } from './coupon-blatt.js';
 
 const day = (iso) => dateOf(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
 const LOOK = new WeakMap(); // Angebot → Abteilung und Bild
@@ -48,6 +51,7 @@ export default {
       const sheet = openSheet({ title: 'Angebote', body: h('div', { class: 'list' },
         row('heart', 'Was schmeckt euch?', s.tasteSet() ? 'Vorlieben ändern' : 'Einmal festlegen, dann passen die Vorschläge', () => openTaste(s, { onSaved: refresh })),
         s.tasteSet() ? row('pot', 'Eure Gerichte', 'Durchgehen und streichen', () => openDishes(s, { onSaved: refresh })) : null,
+        row('camera', 'Eure Coupons', 'Aus Screenshots der REWE App', () => openCoupons(s, { onSaved: refresh })),
         row('pin', 'Euer Markt', s.market() ? `Marktnummer ${s.market()}` : 'Noch nicht eingetragen', openMarket)) });
     }
 
@@ -71,42 +75,54 @@ export default {
     }
 
     const refresh = () => draw();
-    const add = (name, o) => { const r = s.addToList(name, offerNote(o)); toast(r.text, r.undo ? { actionLabel: 'Rückgängig', onAction: r.undo } : {}); };
+    const add = (name, o) => { const r = s.addToList(name, offerNote(o, name, { soon: isNext(o) })); toast(r.text, r.undo ? { actionLabel: 'Rückgängig', onAction: r.undo } : {}); };
     const price = (o) => h('span', { class: 'an-price' }, o.p != null ? h('strong', { text: euro(o.p) }) : h('small', { text: o.b ? 'Preis im Markt' : 'Preis im Prospekt' }), o.o ? h('s', { text: euro(o.o) }) : null, o.b ? h('small', { class: 'an-bonus', text: `${euro(o.b)} Bonus` }) : null);
 
     const isNext = (o) => source.get(o)?.valid_from > todayISO();
     const later2 = (o) => (two && isNext(o) ? 'Nächste Woche · ' : '');
-    function openOffer(o, name) {
+    // hits: alle Angebote, die zum selben Artikel passen
+    function openOffer(o, name, hits = []) {
       const l = lookOf(o);
       const leaflet = source.get(o);
       const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
+      const others = hits.filter((x) => x !== o);
+      const listed = s.items().some((i) => !i.checked && norm(i.name) === norm(target));
       const link = leaflet.source_url && o.pg ? `${leaflet.source_url}page/${o.pg}` : leaflet.source_url;
       const sheet = openSheet({
         title: o.n,
         body: [h('div', { class: 'an-offer' }, picture('emoji', target, l.emoji), price(o)), small(o) ? h('p', { text: small(o) }) : null,
           h('p', { class: 'hint', text: `Gültig ${day(leaflet.valid_from)} bis ${day(leaflet.valid_to)} · Seite ${o.pg}. Preise ohne Gewähr, es gilt der Preis im Markt.` }),
-          link ? h('a', { class: 'btn secondary block', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Im Prospekt ansehen') : null],
-        footer: h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); add(target, o); } }, icon('plus'), `${target} auf die Liste`),
+          link ? h('a', { class: 'btn secondary block', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Im Prospekt ansehen') : null,
+          others.length ? [h('h3', { class: 'section-title', text: `Passt auch zu ${target}` }), h('div', { class: 'list' }, others.map((x) => h('button', { class: 'list-row', type: 'button', onclick: () => { sheet.close(); openOffer(x, name, hits); } }, h('span', { class: 'grow' }, h('span', { class: 'title', text: x.n }), h('span', { class: 'sub', text: later2(x) + small(x) })), price(x))))] : null],
+        footer: h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); add(target, o); } }, icon(listed ? 'check' : 'plus'), listed ? 'Diese Marke kaufen' : `${target} auf die Liste`),
       });
     }
 
     // Zeile: Bild, Name, Kleingedrucktes, Preis, Plus
-    function offerRow(o, { title, name, plus = true, more = 0 } = {}) {
+    function offerRow(o, { title, name, plus = true, hits = [], coupon = null } = {}) {
+      const more = Math.max(0, hits.length - 1);
       const l = lookOf(o);
       const target = name || l.names[0] || String(o.n).split(/ oder /)[0];
       return h('div', { class: 'list-row an-row' },
-        h('button', { class: 'an-open', type: 'button', onclick: () => openOffer(o, name) },
+        h('button', { class: 'an-open', type: 'button', onclick: () => openOffer(o, name, hits) },
           picture('emoji', target, l.emoji),
-          h('span', { class: 'grow' }, h('span', { class: 'title', text: title || o.n }), h('span', { class: 'sub', text: later2(o) + (!title || norm(title) === norm(o.n) ? small(o) : `${[o.n, o.q].filter(Boolean).join(' · ')}${more ? ` (und ${more} ${more === 1 ? 'weiteres' : 'weitere'})` : ''}`) })), price(o)),
+          h('span', { class: 'grow' }, h('span', { class: 'title', text: title || o.n }), h('span', { class: 'sub', text: later2(o) + (!title || norm(title) === norm(o.n) ? small(o) : `${[o.n, o.q].filter(Boolean).join(' · ')}${more ? ` (und ${more} ${more === 1 ? 'weiteres' : 'weitere'})` : ''}`) }), coupon ? h('span', { class: 'an-cp', text: couponLine(coupon, name, o) }) : null), price(o)),
         plus ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${target} auf die Liste`, onclick: () => add(target, o) }, icon('plus')) : null);
     }
 
-    function forYou(offers) {
+    // „5 % Coupon, bis Samstag“
+    const couponLine = (c, item, offer) => `${couponLabel(c, { item, offer })}, ${c.on === true ? untilText(c, todayISO()) : 'noch aktivieren'}`;
+    const couponRow = (item, c) => h('div', { class: 'list-row an-row' }, h('button', { class: 'an-open', type: 'button', onclick: () => openCoupons(s, { onSaved: refresh, only: new Set([c.id]), title: item.name }) },
+      picture('emoji', item.name, item.emoji), h('span', { class: 'grow' }, h('span', { class: 'title', text: item.name }), h('span', { class: 'an-cp', text: `Coupon${couponFor(c, { item: item.name }) ? ` für ${couponFor(c, { item: item.name })}` : ''}, ${c.on === true ? untilText(c, todayISO()) : 'noch aktivieren'}` })), h('span', { class: 'an-price' }, h('strong', { text: valueText(c) }), h('small', { text: 'Bonus' }))));
+
+    function forYou(offers, coupons) {
       const { open, often } = matchList(offers, s.items(), s.raw());
-      if (!open.length && !often.length) return h('p', { class: 'hint an-none', text: 'Von eurer Einkaufsliste ist gerade nichts dabei.' });
-      const rows = (list, plus) => h('div', { class: 'list' }, list.map(({ item, offers: hits }) => offerRow(hits[0], { title: item.name, name: item.name, plus, more: hits.length - 1 })));
+      const seen = new Set([...open, ...often].map((x) => x.item.id));
+      const only = s.items().filter((i) => !i.checked && !seen.has(i.id)).map((i) => ({ item: i, coupon: coupons.forItem(i.name) })).filter((x) => x.coupon);
+      if (!open.length && !often.length && !only.length) return h('p', { class: 'hint an-none', text: 'Von eurer Einkaufsliste ist gerade nichts dabei.' });
+      const rows = (list, plus) => h('div', { class: 'list' }, list.map(({ item, offers: hits }) => offerRow(hits[0], { title: item.name, name: item.name, plus, hits, coupon: coupons.forItem(item.name, hits[0].n) })), plus ? null : only.map((x) => couponRow(x.item, x.coupon)));
       return [
-        open.length ? [h('h2', { class: 'section-title', text: 'Von eurer Liste im Angebot' }), rows(open, false)] : null,
+        open.length || only.length ? [h('h2', { class: 'section-title', text: 'Von eurer Liste im Angebot' }), rows(open, false)] : null,
         often.length ? [h('h2', { class: 'section-title', text: 'Kauft ihr öfter' }), rows(often.slice(0, 6), true)] : null];
     }
 
@@ -119,6 +135,11 @@ export default {
     }
     const topTicks = (top) => h('div', { class: 'an-ticks', role: 'group', 'aria-label': 'Welche Gerichte sollen oben stehen?' }, h('p', { class: 'hint', text: 'Welche Gerichte sollen oben stehen?' }),
       ...Object.entries(OBEN).map(([id, label]) => h('label', { class: 'an-tick' }, h('input', { type: 'checkbox', checked: top.includes(id), dataset: { k: id }, onchange: (e) => setTop(id, e.target.checked) }), h('span', { text: label }))));
+
+    // „Mais von Bonduelle 1,11 €“
+    const dealPill = ({ ingredient, offer }, coupon = null) => { const brand = brandFor(offer, ingredient.name); return h('span', { class: 'pill deal' }, h('span', { class: 'an-what', text: `${ingredient.name}${brand ? ` von ${brand}` : ''}` }), offer.p != null ? euro(offer.p) : null, coupon ? h('span', { class: 'an-plus', text: `+\u00a0${valueText(coupon)}` }) : null, offer.b ? bonusMark() : null); };
+
+    const couponPill = ({ ingredient, coupon }) => { const what = couponFor(coupon, { item: ingredient.name }); return h('span', { class: 'pill coupon' }, h('span', { class: 'an-what', text: ingredient.name }), couponLabel(coupon, { item: norm(what) === norm(ingredient.name) ? '' : ingredient.name })); };
 
     // Beide Prospekte: jedes Gericht einmal, und zwar in der Woche, in der mehr davon im Angebot ist
     function merge(lists, count, ranked) {
@@ -138,20 +159,23 @@ export default {
       const ticks = [h('div', { class: 'segmented an-kurs', role: 'group', 'aria-label': 'Gang' }, Object.entries(KURSE).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(id === kurs), text: label, dataset: { k: `kurs-${id}` }, onclick: () => { kurs = id; skip = []; shown6 = STEP; draw(); } }))), topTicks(top)];
       const places = new Map(leaflets.map((l) => [l, s.context(l)]));
       // Dieselbe Lage, dieselben Ideen: nur neu rechnen, wenn sich etwas geändert hat
-      const state = JSON.stringify([leaflets.map((l) => [l.id, l.version, places.get(l).hackPlanned]), s.raw(), places.get(leaflets[0]).pantry, places.get(leaflets[0]).recent, s.c.recipes.all().map((r) => r.updated_at)]);
+      const state = JSON.stringify([leaflets.map((l) => [l.id, l.version, places.get(l).hackPlanned]), s.raw(), s.coupons(), todayISO(), places.get(leaflets[0]).pantry, places.get(leaflets[0]).recent, s.c.recipes.all().map((r) => r.updated_at)]);
       if (state !== ideasFor) { ideasFor = state; ideasMemo.clear(); }
-      const pick = (l, not, count = STEP, even = null) => { const k = `${l.id}|${kurs}|${count}|${even}|${not.join()}`; if (!ideasMemo.has(k)) ideasMemo.set(k, suggest({ ...places.get(l), offers: s.offers(l), skip: not, count, even, kurs }).map((r) => ({ ...r, leaflet: l }))); return ideasMemo.get(k); };
+      const pick = (l, not, count = STEP, even = null) => { const k = `${l.id}|${kurs}|${count}|${even}|${not.join()}`; if (!ideasMemo.has(k)) ideasMemo.set(k, suggest({ ...places.get(l), offers: s.offers(l), coupons: s.couponsFor(l), skip: not, count, even, kurs }).map((r) => ({ ...r, leaflet: l }))); return ideasMemo.get(k); };
       const count = ranked ? shown6 : STEP;
       const find = () => merge(leaflets.map((l) => pick(l, skip, count)), count, ranked);
       let ideas = find();
       if (!ideas.length && skip.length) { skip = []; ideas = find(); }
       if (!ideas.length) return [title, ticks, h('p', { class: 'hint an-none', text: top.includes('beides') ? `Gerade gibt es ${kurs === 'h' ? 'kein passendes Gericht' : kurs === 'v' ? 'keine passende Vorspeise' : 'keinen passenden Nachtisch'} mit Rabatt und Bonus zugleich. Ohne das Häkchen seht ihr wieder alle.` : 'Dazu passt gerade kein Gericht. Unter „⋯“ könnt ihr eure Vorlieben lockern.' })];
       const none = ranked && !ideas[0].rank ? h('p', { class: 'hint an-none', text: `Gerade gibt es für kein passendes Gericht ${top.includes('bonus') ? 'einen Bonus' : 'ein Angebot'}. Hier die Ideen ohne.` }) : null;
-      const why = ({ deals, bonuses }) => (deals || bonuses ? h('span', { class: 'an-why' }, [deals ? `${deals} im Angebot` : null, bonuses ? `${bonuses} mit Bonus` : null].filter(Boolean).join(', '), bonuses ? bonusMark() : null) : null);
-      const card = (r) => { const { dish: d, used, have, leaflet } = r; return h('button', { class: 'an-idea', type: 'button', onclick: () => openDish(s, d, { leaflet, offers: s.offers(leaflet), onTaste: refresh }) },
+      const why = ({ deals, used, extra }) => { const b = used.filter((u) => u.offer.b).length; const c = extra.length; return deals || b || c ? h('span', { class: 'an-why' }, [deals ? `${deals} im Angebot` : null, b ? `${b} mit Bonus` : null, c ? `${c} mit Coupon` : null].filter(Boolean).join(', '), b || c ? bonusMark() : null) : null; };
+      const card = (r) => { const { dish: d, used, have, leaflet } = r;
+        // Gilt der Coupon auch für das Angebot? Dann steht beides zusammen: „Kidneybohnen von Bonduelle 1,11 € + 12 %“
+        const both = new Map(r.extra.filter((x) => used.some((u) => u.ingredient === x.ingredient && appliesTo(x.coupon, u.offer))).map((x) => [x.ingredient, x.coupon]));
+        const extra = r.extra.filter((x) => !both.has(x.ingredient)); return h('button', { class: 'an-idea', type: 'button', onclick: () => openDish(s, d, { leaflet, offers: s.offers(leaflet), onTaste: refresh }) },
         h('span', { class: 'emoji', text: pic(d) }),
         h('span', { class: 'grow' }, h('span', { class: 'title', text: d.title }), h('span', { class: 'sub', text: [two ? (leaflet.valid_from > todayISO() ? 'Nächste Woche' : 'Diese Woche') : '', factsOf(d)].filter(Boolean).join(' · ') }), why(r),
-          h('span', { class: 'an-tags' }, [...used].sort((x, y) => (ranked && !top.includes('rabatt') ? Boolean(y.offer.b) - Boolean(x.offer.b) : 0) || Boolean(y.ingredient.main) - Boolean(x.ingredient.main)).slice(0, ranked ? 6 : 3).map((u) => h('span', { class: 'pill deal' }, `${u.ingredient.name}${u.offer.p != null ? ` ${euro(u.offer.p)}` : ''}`, u.offer.b ? bonusMark() : null)),
+          h('span', { class: 'an-tags' }, [...used].sort((x, y) => (ranked && !top.includes('rabatt') ? Boolean(y.offer.b) - Boolean(x.offer.b) : 0) || Boolean(y.ingredient.main) - Boolean(x.ingredient.main)).slice(0, ranked ? 6 : 3).map((u) => dealPill(u, both.get(u.ingredient))), extra.slice(0, 3).map(couponPill),
             have.slice(0, 2).map((x) => h('span', { class: 'pill ok', text: `${x.item.name} da` }))))); };
       const first = ranked ? ideas.length : PAGE;
       const all = h('div', { class: 'an-ideas' }, ideas.slice(0, first).map(card));
@@ -202,13 +226,22 @@ export default {
       }));
     }
 
+    // Eine Zeile: wie viele Coupons gelten, wie viele noch nicht aktiviert sind
+    function couponCard() {
+      const live = s.coupons().filter((c) => c.to >= todayISO() && !c.used);
+      const todo = live.filter((c) => c.on !== true).length;
+      return h('div', { class: 'list an-coupon-card' }, h('button', { class: 'list-row', type: 'button', onclick: () => openCoupons(s, { onSaved: refresh }) },
+        h('span', { class: 'menu-ic' }, icon(live.length ? 'barcode' : 'camera')),
+        h('span', { class: 'grow' }, h('div', { class: 'title', text: live.length ? 'Eure Coupons' : 'Coupons aus der REWE App' }), h('div', { class: 'sub', text: live.length ? `${live.length} gültig${todo ? `, ${todo} noch aktivieren` : ', alle aktiviert'}` : 'Per Screenshot übernehmen, dann zählen sie hier mit' }))));
+    }
+
     function draw() {
       if (!visible) return;
       const status = s.c.leaflet_status.all()[0] || null;
       if (!s.market()) {
         fill(body, h('div', { class: 'card an-ask' }, h('strong', { text: 'Welcher REWE ist eurer?' }),
           h('p', { text: 'Dann liegt jeden Samstag um 8 Uhr der neue Prospekt hier: zuerst, was auf eurer Liste steht, dann Ideen zum Kochen.' }),
-          h('button', { class: 'btn', type: 'button', text: 'Markt eintragen', onclick: openMarket })));
+          h('button', { class: 'btn', type: 'button', text: 'Markt eintragen', onclick: openMarket })), couponCard());
         return;
       }
       const have = s.leaflets();
@@ -218,7 +251,7 @@ export default {
         const message = status?.market === s.market() && status.message ? status.message : 'Der Prospekt ist unterwegs.';
         fill(body, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🏷️' }), h('strong', { text: message }),
           h('span', { text: 'Die App sieht alle 3 Stunden nach. Neue Prospekte erscheinen samstags.' })),
-        h('button', { class: 'btn secondary block', type: 'button', text: 'Marktnummer prüfen', onclick: openMarket }), foot);
+        h('button', { class: 'btn secondary block', type: 'button', text: 'Marktnummer prüfen', onclick: openMarket }), couponCard(), foot);
         return;
       }
       let ids = ['now', 'next'].filter((id) => have[id] && picked.has(id));
@@ -249,7 +282,7 @@ export default {
       const head = h('div', { class: 'list an-weeks', role: 'group', 'aria-label': 'Welcher Prospekt zählt?' }, week('now', 'Diese Woche'), week('next', 'Nächste Woche'));
       const warn = status?.state === 'error' && status.message ? h('p', { class: 'hint an-none', text: status.message }) : null;
       const focus = body.contains(document.activeElement) ? document.activeElement.dataset.k : '';
-      fill(body, head, warn, offers.length ? [forYou(offers), dishes(leaflets), h('h2', { class: 'section-title', text: 'Alle Angebote' }), search, allBox] : null, foot);
+      fill(body, head, couponCard(), warn, offers.length ? [forYou(offers, s.couponsFor(leaflets[0])), dishes(leaflets), h('h2', { class: 'section-title', text: 'Alle Angebote' }), search, allBox] : null, foot);
       drawAll();
       if (focus) body.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
     }

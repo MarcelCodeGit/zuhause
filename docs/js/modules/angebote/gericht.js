@@ -2,8 +2,12 @@
 import { h, icon, openSheet, toast, todayISO } from '../../ui.js';
 import { norm } from '../shopping/catalog.js';
 import { combineIngredients, parseIngredient } from '../kitchen/ingredients.js';
+import { asLine } from '../shopping/mengen.js';
 import { addDaysISO, dayLabel, weekStartISO } from '../kitchen/common.js';
-import { euro, fits, KUECHEN, keysOf, kursIm, offerBlocked, offersFor } from './gerichte.js';
+import { couponsIn, dealsFrom, euro, fits, KUECHEN, keysOf, kursIm, offerBlocked, offerNote, offersFor } from './gerichte.js';
+import { couponLabel, untilText } from './coupons.js';
+import { openAuswahl, together } from './auswahl.js';
+import { productFor } from './marke.js';
 
 // „Burger & Co.“ passt nicht zu Brownies
 export const factsOf = (d) => [`${d.minutes} Min.`, d.cuisine === 'us' && d.kurs !== 'h' ? 'Amerikanisch' : KUECHEN[d.cuisine], d.own ? 'euer Rezept' : ''].filter(Boolean).join(' · ');
@@ -28,8 +32,17 @@ function plan(s, day, d) {
   const entry = s.c.meal_plan.insert({ day, slot: 'abend', recipe_id: recipe.id, title: d.title, servings: 2, note: '' });
   return () => { s.c.meal_plan.remove(entry.id); if (recipe.isNew) s.c.recipes.remove(recipe.id); };
 }
-export function shop(s, dishes) {
-  const lines = combineIngredients(dishes.map((d) => ({ ingredients: d.ingredients.map((i) => parseIngredient(i.text)).filter(Boolean), factor: 1 })));
+// Nur Angebote, die zu euch passen: Hähnchen-Patties sind kein Preis für euren Burger
+const usedIn = (s, d, offers) => { const taste = s.taste(); return offersFor(d, offers.filter((o) => !offerBlocked(o, taste)), taste); };
+// Zutaten auf die Liste, mit Marke und Preis aus dem Prospekt: „2 Dosen Mais (Bonduelle Goldmais 1,11 €)“. list: [{ dish, leaflet, used }], used = im Gericht gewählte Angebote
+export function shop(s, list) {
+  const dishes = list.map((x) => x.dish);
+  const notes = new Map();
+  for (const { dish, leaflet, used } of list) for (const u of used ? [...used].map(([ingredient, offer]) => ({ ingredient, offer })) : leaflet ? usedIn(s, dish, s.offers(leaflet)) : []) {
+    const key = norm(u.ingredient.name);
+    if (!notes.has(key)) notes.set(key, offerNote(u.offer, u.ingredient.name, { soon: leaflet.valid_from > todayISO() }));
+  }
+  const lines = combineIngredients(dishes.map((d) => ({ ingredients: d.ingredients.map((i) => parseIngredient(i.text)).filter(Boolean), factor: 1 }))).map((l) => asLine(l, notes.get(norm(parseIngredient(l).name))));
   s.ctx.handoff.set('shopping:bulk', { text: lines.join('\n'), title: dishes.length === 1 ? 'Zutaten' : `Zutaten für ${dishes.length} Gerichte`, source: dishes.length === 1 ? `${dishes[0].title}: ` : 'Wochenplan: ' });
   s.ctx.navigate('#/einkauf?bulk=1');
 }
@@ -59,14 +72,14 @@ export function openPlan(s, d, leaflet) {
 
 // Freie Abende füllen. weeks: je Prospekt { leaflet, picks, more }
 export function openWeek(s, weeks) {
-  const rows = weeks.flatMap(({ leaflet, picks, more }) => daysOf(leaflet).filter((day) => !evening(s, day)).slice(0, picks.length).map((day, i) => ({ day, dish: picks[i], on: true, more })));
+  const rows = weeks.flatMap(({ leaflet, picks, more }) => daysOf(leaflet).filter((day) => !evening(s, day)).slice(0, picks.length).map((day, i) => ({ day, dish: picks[i], on: true, more, leaflet })));
   if (!rows.length) { toast(weeks.length > 1 ? 'In beiden Wochen ist jeder Abend schon verplant.' : 'In dieser Woche ist jeder Abend schon verplant.'); return; }
   const list = h('div', { class: 'list' });
   const go = h('button', { class: 'btn', type: 'button', onclick: () => {
     const chosen = rows.filter((r) => r.on);
     const undos = chosen.map((r) => plan(s, r.day, r.dish));
     sheet.close();
-    toast(`${chosen.length} ${chosen.length === 1 ? 'Abend' : 'Abende'} geplant`, { actionLabel: 'Zutaten kaufen', onAction: () => shop(s, chosen.map((r) => r.dish)), duration: 8000 });
+    toast(`${chosen.length} ${chosen.length === 1 ? 'Abend' : 'Abende'} geplant`, { actionLabel: 'Zutaten kaufen', onAction: () => shop(s, chosen), duration: 8000 });
     s.undoWeek = () => undos.forEach((u) => u());
   } });
   const draw = () => {
@@ -86,9 +99,10 @@ export function openWeek(s, weeks) {
 }
 
 export function openDish(s, d, { leaflet = null, offers = [], onTaste } = {}) {
-  // Nur Angebote, die zu euch passen: Hähnchen-Patties sind kein Preis für euren Burger
-  const taste = s.taste();
-  const used = new Map(offersFor(d, offers.filter((o) => !offerBlocked(o, taste)), taste).map((u) => [u.ingredient, u.offer]));
+  const coupons = new Map(couponsIn(d, s.couponsFor(leaflet)).map((x) => [x.ingredient, x.coupon]));
+  const matches = usedIn(s, d, offers);
+  const used = new Map(matches.map((u) => [u.ingredient, u.offer]));
+  const choices = new Map(matches.map((u) => [u.ingredient, dealsFrom(u.hit.list, u.ingredient.name)]));
   const pantry = s.c.pantry_items.all();
   const have = (i) => pantry.some((p) => fits(keysOf([p.name]), i.name));
   const likes = () => s.taste().gern.includes(d.id);
@@ -103,9 +117,14 @@ export function openDish(s, d, { leaflet = null, offers = [], onTaste } = {}) {
     body: [
       h('p', { class: 'an-facts', text: `${factsOf(d)} · für ${d.servings}` }),
       h('h3', { class: 'section-title', text: 'Zutaten' }),
-      h('ul', { class: 'an-ing' }, d.ingredients.map((i) => {
+      h('ul', { class: 'an-ing' }, d.ingredients.map(function line(i) {
         const o = used.get(i);
-        return h('li', {}, h('span', { class: 'grow' }, i.text, o ? h('small', { text: `${o.n}${o.b ? ` · ${euro(o.b)} Bonus` : ''}` }) : null), o ? h('span', { class: 'pill deal' }, o.p != null ? euro(o.p) : o.b ? 'Bonus' : 'Angebot', o.b ? bonusMark() : null) : have(i) ? h('span', { class: 'pill ok', text: 'da' }) : null);
+        const all = choices.get(i) || [];
+        const cp = coupons.get(i);
+        // Passt mehr als eine Marke? Tippen zeigt alle, die Wahl kommt mit auf die Einkaufsliste
+        const more = all.length > 1 ? h('button', { class: 'an-more', type: 'button', text: `+${all.length - 1} weitere`, 'aria-label': `${all.length - 1} weitere Angebote für ${i.name}`, onclick: () => openAuswahl({ name: i.name, deals: all, current: all.find((x) => x.offer === o)?.key, onPick: (x) => { used.set(i, x.offer); const next = line(i); el.replaceWith(next); next.querySelector('.an-more')?.focus({ preventScroll: true }); } }) }) : null;
+        const el = h('li', {}, h('span', { class: 'grow' }, i.text, o ? h('small', { text: together([productFor(o, i.name, 60) || o.n, o.q, o.b ? `${euro(o.b)} Bonus` : ''].filter(Boolean).join(' · ')) }) : null, cp ? h('small', { class: 'an-cp', text: `${couponLabel(cp, { item: i.name, offer: o })}, ${cp.on === true ? untilText(cp, todayISO()) : 'noch aktivieren'}` }) : null, more), o ? h('span', { class: 'pill deal' }, o.p != null ? euro(o.p) : o.b ? 'Bonus' : 'Angebot', o.b ? bonusMark() : null) : have(i) ? h('span', { class: 'pill ok', text: 'da' }) : null);
+        return el;
       })),
       h('h3', { class: 'section-title', text: 'So geht’s' }),
       h('ol', { class: 'an-steps' }, d.steps.map((t) => h('li', { text: t }))),
@@ -117,7 +136,7 @@ export function openDish(s, d, { leaflet = null, offers = [], onTaste } = {}) {
         } }, icon('close'), 'Nicht unser Ding')),
     ],
     footer: [
-      h('button', { class: 'btn secondary', type: 'button', onclick: () => { sheet.close(); shop(s, [d]); } }, icon('cart'), 'Zutaten'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => { sheet.close(); shop(s, [{ dish: d, leaflet, used: leaflet ? used : null }]); } }, icon('cart'), 'Zutaten'),
       h('button', { class: 'btn', type: 'button', onclick: () => { sheet.close(); openPlan(s, d, leaflet); } }, icon('calendar'), 'Einplanen')],
   });
 }

@@ -94,11 +94,17 @@ export function icon(name, cls = 'icon') {
 // ---------- Hinweis-Leiste ("Toast") ----------
 let toastEl = null;
 let toastTimer = null;
+// Ein offenes Fenster liegt über allem. Damit die Meldung darüber steht und sich antippen lässt, zieht sie so lange dort ein
+function placeToast() {
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (toastEl.parentNode !== host) host.append(toastEl);
+  if (host === document.body || !toastEl.showPopover) { toastEl.removeAttribute('popover'); return; }
+  toastEl.setAttribute('popover', 'manual');
+  try { if (toastEl.matches(':popover-open')) toastEl.hidePopover(); toastEl.showPopover(); } catch { toastEl.removeAttribute('popover'); }
+}
 export function toast(message, { actionLabel, onAction, duration = 3800 } = {}) {
-  if (!toastEl) {
-    toastEl = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
-    document.body.append(toastEl);
-  }
+  toastEl ||= h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  placeToast();
   clearTimeout(toastTimer);
   toastEl.replaceChildren(h('span', { class: 'msg', text: message }));
   toastEl.classList.toggle('no-action', !actionLabel);
@@ -131,7 +137,9 @@ export function openSheet({ title, body, footer, onClose, wide = false }) {
   function close() {
     if (closed) return;
     closed = true;
+    const stays = toastEl && dlg.contains(toastEl); // die Meldung überlebt ihr Fenster
     if (dlg.open) dlg.close();
+    if (stays) placeToast();
     dlg.remove();
     onClose?.();
   }
