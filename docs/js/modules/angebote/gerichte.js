@@ -4,7 +4,7 @@ import { norm } from '../shopping/catalog.js';
 import { parseIngredient } from '../kitchen/ingredients.js';
 import { LISTE } from './gerichte-liste.js';
 import { canonical, classify, fits, fitsDish, keysOf } from './waren.js';
-import { badMeat, byPrice, euro, HACK, LEER, matchList, offerBlocked, readTaste, traits } from './vorlieben.js';
+import { badMeat, byPrice, euro, HACK, LEER, matchList, offerBlocked, readTaste, SORTEN, traits } from './vorlieben.js';
 export * from './vorlieben.js';
 export { fits, keysOf };
 
@@ -28,6 +28,10 @@ export function kursVon({ title = '', tags = [] }) {
 const slug = (s) => norm(s).replace(/ /g, '-');
 const STAPLE = /^(salz|pfeffer|ol|olivenol|sonnenblumenol|zucker|wasser|essig|mehl|speisestarke|butter|knoblauch|zwiebeln?|brauner zucker|puderzucker|vanillezucker)$/;
 
+// „Obst in herzhaften Gerichten“: Birne im Salat, Ananas im Curry. Zitrone und Limette zählen nicht, süße Hauptgerichte auch nicht
+const OBST = /apfel|birne|traube|feige|mango|ananas|orange|melone|preiselbeer|cranberr|rosine|dattel|aprikose|pfirsich|kirschen|erdbeer|himbeer|heidelbeer|zwetschge|pflaume|mandarine|banane|kiwi/;
+const SUESS = /schmarr|milchreis|griessbrei|dampfnudel|waffel|(apfel|susse) ?pfannkuchen|pancake|french toast|arme ritter|porridge/;
+
 function finish(d) {
   for (const i of d.ingredients) {
     i.key = canonical(i.name) || norm(i.name);
@@ -35,6 +39,7 @@ function finish(d) {
     i.staple = STAPLE.test(i.key);
   }
   d.traits = new Set(d.ingredients.flatMap((i) => traits(i.name)));
+  if (d.kurs !== 'n' && !SUESS.test(norm(d.title)) && d.ingredients.some((i) => OBST.test(i.raw))) d.traits.add('obstherz');
   d.first = d.ingredients.find((i) => i.main)?.key || d.ingredients[0]?.key || '';
   const base = d.ingredients.map((i) => i.key).join(' ');
   d.side = /nudel|spaghetti|penne|rigatoni|fusilli|farfalle|tagliatelle|linguine|makkaroni|bucatini|lasagne|ramen/.test(base) ? 'nudeln' : /reis/.test(base) ? 'reis' : /kartoffel|rosti|pommes|gnocchi|knodel/.test(base) ? 'kartoffeln' : /wraps|taco|buns|brot|baguette|teig/.test(base) ? 'brot' : '';
@@ -70,6 +75,10 @@ export function fromRecipe(r) {
 }
 
 export const isHack = (dish) => dish.traits.has('hack');
+// Vegetarisch: kein Fleisch, kein Fisch (auch nicht in Worcestersauce). Vegan: dazu nichts vom Tier und nichts, worin es oft steckt
+const UNVEGAN = /honig(?!melone)|veggie|burger ?buns|hot dog|krautsalat|dumpling|naan|brioche|gelatine|butter(?!nut)(?<!erdnussbutter)/;
+export const istVegetarisch = (d) => !Object.keys(SORTEN).some((t) => d.traits.has(t)) && !d.traits.has('worcester');
+export const istVegan = (d) => istVegetarisch(d) && !['milch', 'ei', 'kaese'].some((t) => d.traits.has(t)) && !d.ingredients.some((i) => UNVEGAN.test(i.raw));
 
 // Darf das Gericht auf den Tisch? Rückgabe: null = ja, sonst der Grund
 export function blocked(dish, taste, month = 0) {

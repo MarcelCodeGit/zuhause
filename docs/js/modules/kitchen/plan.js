@@ -106,7 +106,9 @@ export function weekPlan(k) {
         ...recipes.map((r) => h('button', { class: 'list-row', type: 'button', onclick: () => add({ recipe_id: r.id, title: r.title, servings: r.servings }) },
           h('span', { class: 'emoji', text: recipeEmoji(r) }),
           h('span', { class: 'grow' }, h('div', { class: 'title', text: r.title }), h('div', { class: 'sub', text: [r.minutes ? `${r.minutes} Min.` : null, nutritionOf(r)?.kcal ? `${nutritionOf(r).kcal} kcal` : null].filter(Boolean).join(' · ') || ' ' })))),
-        !recipes.length && !q.value.trim() ? h('p', { class: 'hint', style: { padding: '12px' }, text: 'Noch keine Rezepte – trag einfach einen Text ein.' }) : null);
+        !recipes.length && !q.value.trim() ? h('p', { class: 'hint', style: { padding: '12px' }, text: 'Noch keine Rezepte – trag einfach einen Text ein.' }) : null,
+        h('button', { class: 'list-row', type: 'button', onclick: () => { sheet.close(); k.showTab('ideen', { q: q.value.trim() }); } },
+          h('span', { class: 'menu-ic' }, icon('pot')), h('span', { class: 'grow' }, h('div', { class: 'title', text: 'In den Rezeptideen suchen' }), h('div', { class: 'sub', text: 'Über 500 Gerichte mit Filtern' }))));
     };
     const add = ({ recipe_id = null, title, servings }) => {
       k.plan.insert({ day, slot: chosenSlot, recipe_id, title, servings: servings || 2, note: '' });

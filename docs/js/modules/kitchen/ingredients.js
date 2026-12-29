@@ -12,20 +12,25 @@ const LIKE = Object.fromEntries(Object.entries({
 const FIXED_GRAMS = { kg: 1000, g: 1, mg: 0.001, l: 1000, ml: 1, cl: 10, dl: 100, Prise: 0.5, Msp: 0.3, Schuss: 5, Handvoll: 30, Tasse: 150, Zweig: 2, Blatt: 1,
   Tafel: 100, Rippe: 15, Platte: 20, Paar: 100, Laib: 750, Rispe: 400, Streifen: 10, Ring: 10, Portion: 125, cm: 8 };
 
-// Typische Gewichte pro Stück (essbarer Anteil, Richtwerte)
+// Typische Gewichte pro Stück (essbarer Anteil, Richtwerte). Verglichen wird ohne Umlaute, die erste Zeile gewinnt: Genaues zuerst
 const PIECE_GRAMS = [
-  [/(^| )ei(er)?$|hühnerei/, 60], [/zwiebel/, 80], [/schalotte/, 25], [/knoblauch/, 4], [/tomate/, 100], [/kirschtomate|cherrytomate|datteltomate/, 15],
-  [/kartoffel/, 150], [/süßkartoffel|susskartoffel/, 300], [/karotte|möhre|mohre/, 80], [/paprika/, 160], [/gurke/, 400], [/zucchini/, 250], [/aubergine/, 300],
-  [/zitrone/, 100], [/limette/, 60], [/orange/, 180], [/apfel|äpfel|apfel/, 160], [/birne/, 170], [/banane/, 120], [/avocado/, 150], [/mango/, 300],
-  [/brötchen|semmel|weckle/, 60], [/brezel|breze/, 90], [/toast/, 25], [/tortilla|wrap/, 60], [/burger ?bun|burgerbrötchen/, 70],
-  [/frühlingszwiebel|lauchzwiebel/, 20], [/lauch|porree/, 200], [/chili|peperoni/, 15], [/champignon/, 20], [/fenchel/, 250], [/kohlrabi/, 300],
-  [/brokkoli/, 400], [/blumenkohl/, 800], [/salat|kopfsalat/, 300], [/sellerie/, 500], [/ingwer/, 20], [/hähnchenbrust|hahnchenbrust/, 180],
-  [/würstchen|wurstchen|wiener/, 50], [/bratwurst|salsiccia/, 100], [/maultasche/, 60], [/mozzarella|burrata/, 125], [/schnitzel/, 150], [/steak/, 200],
+  [/(^| )ei(er)?$|huhnerei/, 60], [/fruhlingszwiebel|lauchzwiebel/, 20], [/silberzwiebel/, 8], [/schalotte/, 25], [/zwiebel/, 80], [/knoblauch/, 4],
+  [/(kirsch|cherry|dattel|cocktail) ?tomate/, 15], [/tomate/, 100], [/susskartoffel/, 300], [/knodel|kloss/, 100], [/kartoffel/, 150], [/karotte|mohre/, 80],
+  [/mini ?paprika/, 30], [/paprika/, 160], [/(essig|gewurz) ?gurke|cornichon/, 30], [/gurke/, 400], [/zucchini/, 250], [/aubergine/, 300], [/radieschen/, 10],
+  [/zitrone/, 100], [/limette/, 60], [/mandarine|clementine/, 60], [/orange/, 180], [/apfel/, 160], [/birne/, 170], [/banane/, 120], [/avocado/, 150], [/mango/, 300], [/ananas/, 800],
+  [/wassermelone/, 2000], [/melone/, 800], [/kiwi/, 75], [/pfirsich|nektarine/, 120], [/feige/, 50], [/zwetschge|pflaume|aprikose/, 35], [/dattel/, 8],
+  [/veggie ?burger|burger ?patt/, 115], [/burger ?bun|(burger|hot ?dog) ?brotchen/, 60], [/brotchen|semmel$|weckle/, 60], [/brezel|breze|laugenstange/, 90], [/toast/, 25], [/pita/, 80], [/fladenbrot/, 300],
+  [/ciabatta|baguette/, 250], [/taco ?shell/, 13], [/tortilla|wrap/, 60], [/naan/, 90], [/lasagneplatte/, 20], [/cannelloni/, 10], [/reispapier/, 10], [/pizzateig/, 400], [/(blatter|flammkuchen|murbe) ?teig/, 270],
+  [/(filo|yufka|strudel) ?teig/, 30], [/loffelbiskuit/, 8], [/butterkeks|amarettini/, 5], [/dampfnudel/, 150],
+  [/lauch|porree/, 200], [/chili|peperoni/, 15], [/champignon/, 20], [/krauterseitling/, 60], [/fenchel/, 250], [/kohlrabi/, 300], [/pastinake/, 120], [/rote bete/, 120], [/hokkaido|kurbis/, 800],
+  [/brokkoli/, 400], [/blumenkohl/, 800], [/pak choi/, 200], [/rosenkohl/, 15], [/kohl$|wirsing/, 1000], [/salat/, 300], [/sellerie/, 500], [/ingwer/, 20],
+  [/(hahnchen|puten) ?brust/, 180], [/hahnchen ?schenkel/, 200], [/enten ?brust/, 300], [/bratwurst|bratwurste|salsiccia/, 100], [/wurstchen|wiener/, 50], [/maultasche/, 60], [/camembert|ofenkase/, 250],
+  [/mozzarella|burrata/, 125], [/schnitzel/, 150], [/steak/, 200], [/kotelett/, 100], [/forelle/, 300], [/filet/, 150], [/falafel/, 20], [/matjes/, 80],
 ];
 // Inhalt typischer Packungen
 const PACK_GRAMS = [
   [/tomate|passiert|pelati/, 400], [/kokosmilch/, 400], [/mais/, 140], [/bohnen|kichererbsen|linsen/, 240], [/thunfisch/, 150],
-  [/sahne|schmand|crème|creme|saure sahne|joghurt/, 200], [/quark|frischkäse|mascarpone|ricotta/, 250], [/hefe/, 42],
+  [/sahne|schmand|creme|joghurt/, 200], [/quark|frischkase|mascarpone|ricotta/, 250], [/hefe/, 42],
   [/backpulver|natron/, 15], [/vanillezucker/, 8], [/puddingpulver/, 37], [/gelatine/, 9], [/pesto|oliven|kapern/, 190],
 ];
 

@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar und empfängt Push-Nachrichten.
 // Bei Änderungen an der App die Versionsnummer erhöhen.
-const VERSION = 'zuhause-v3.4.0';
+const VERSION = 'zuhause-v3.6.0';
 const KEEP = ['zuhause-share', 'zuhause-karte', 'zuhause-erde']; // Geteiltes, gemerkte Orte und die Erdkugel überleben Updates
 const SHELL = [
   './',
@@ -54,6 +54,7 @@ const SHELL = [
   'js/modules/kitchen/products.js',
   'js/modules/kitchen/common.js',
   'js/modules/kitchen/recipes.js',
+  'js/modules/kitchen/ideas.js',
   'js/modules/kitchen/plan.js',
   'js/modules/kitchen/pantry.js',
   'js/modules/kitchen/nutrition.js',
@@ -92,6 +93,9 @@ const SHELL = [
   'js/modules/geld/savings.js',
   'js/modules/geld/tax.js',
   'js/modules/geld/tax-rules.js',
+  'js/modules/geld/tax-calc.js',
+  'js/modules/geld/steuer-rueck.js',
+  'js/modules/geld/lohn-lesen.js',
   'js/modules/geld/receipt.js',
   'js/modules/anschaffungen/anschaffungen.js',
   'js/modules/wir/bucket.js',

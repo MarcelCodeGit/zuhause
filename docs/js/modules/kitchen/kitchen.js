@@ -8,7 +8,24 @@ import { weekPlan } from './plan.js';
 import { pantryView } from './pantry.js';
 import { nutritionView } from './nutrition.js';
 
-const TABS = [['rezepte', 'Rezepte'], ['plan', 'Wochenplan'], ['vorrat', 'Vorrat'], ['ernaehrung', 'Ernährung']];
+const TABS = [['rezepte', 'Rezepte'], ['ideen', 'Ideen'], ['plan', 'Wochenplan'], ['vorrat', 'Vorrat'], ['ernaehrung', 'Ernährung']];
+
+// Rezeptideen: Liste und Warenkunde sind groß, deshalb erst beim ersten Öffnen laden
+function lazyIdeas(k) {
+  const el = h('div', {}, h('p', { class: 'hint', text: 'Rezeptideen werden geladen …' }));
+  let view = null;
+  let loading = null;
+  let q = null;
+  return {
+    el,
+    draw() {
+      if (view) { view.draw(); return; }
+      loading ||= import('./ideas.js').then((m) => { view = m.ideaList(k); el.replaceChildren(view.el); if (q != null) view.search(q); else view.draw(); })
+        .catch(() => { loading = null; el.replaceChildren(h('p', { class: 'hint', text: 'Die Rezeptideen konnten nicht geladen werden. Bitte mit Internet noch einmal öffnen.' })); });
+    },
+    search(text) { q = text; view?.search(text); },
+  };
+}
 
 export default {
   async mount(root, ctx) {
@@ -65,6 +82,7 @@ export default {
 
     const views = {
       rezepte: recipeList(k),
+      ideen: lazyIdeas(k),
       plan: weekPlan(k),
       vorrat: pantryView(k),
       ernaehrung: nutritionView(k),
@@ -73,11 +91,12 @@ export default {
     const content = h('div', { class: 'kitchen-body' });
     root.append(h('header', { class: 'mod-head' }, h('h1', { class: 'grow', text: 'Küche' })), tabBar, content);
 
-    k.showTab = (id, { week } = {}) => {
+    k.showTab = (id, { week, q } = {}) => {
       if (!views[id]) return;
       tab = id;
       try { localStorage.setItem('zuhause:kitchenTab', id); } catch { /* egal */ }
       if (week && views.plan.setWeek) views.plan.setWeek(week);
+      if (q != null && id === 'ideen') views.ideen.search(q);
       render();
     };
 

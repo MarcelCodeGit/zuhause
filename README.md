@@ -13,12 +13,12 @@ Eine eigene App für euch beide, die auf **iPhone, Android und Windows** läuft 
   - **Vorlagen** (Grillabend, Raclette, euer Wocheneinkauf …) und **Gekauftes in den Vorrat**
   - **Nachricht an die andere Person**, wenn jemand anfängt, die Liste zu ändern: nur beim ersten Artikel, danach eine Stunde Ruhe
 - **🏷️ Angebote** (Umschalter oben im Einkauf): der Prospekt eures REWE-Marktes, jeden Samstag um 8 Uhr. Zuerst, was auf eurer Liste steht und was ihr öfter kauft, dann **Gerichte aus den Angeboten**, die zu eurem Geschmack passen (über 560 Ideen, aufgeteilt in Vorspeise, Hauptspeise und Nachtisch, die meisten vegetarisch), dann alles nach Abteilungen. Per Häkchen stehen Gerichte mit viel Rabatt oder viel REWE Bonus oben, und ihr wählt, ob der Prospekt dieser Woche, der nächsten oder beide zählen. Ein Tipp legt Gerichte in den Wochenplan oder die Zutaten auf die Liste.
-- **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt.
+- **🍳 Küche:** Rezepte per **Link importieren** (Chefkoch, Lecker, Blogs …; auf Android direkt über „Teilen → Zuhause“), Portionen umrechnen, **Wochenplan**, **Vorrat** mit Ablaufdatum. „Einkaufen“ legt die Zutaten auf die Liste – was ihr im Vorrat habt, ist schon abgewählt. Dazu 567 **Rezeptideen** mit Filtern für Gang, Küche, vegetarisch, vegan, Zeit und mehr.
 - **🥗 Ernährung:** privates Tagebuch (nur du siehst deins) mit Zielen für Kalorien, Eiweiß, Kohlenhydrate und Fett. Nährwerte aus dem **Bundeslebensmittelschlüssel** (7.140 Lebensmittel) und **Open Food Facts** (Markenprodukte, Barcode). Rezepte werden automatisch bewertet: kcal, Eiweiß, Kohlenhydrate, Fett pro Portion, „proteinreich“, „leicht“.
 - **💞 Wir:** gemeinsamer **Kalender** mit Müllplan (Foto vom Abfuhrkalender oder Liste einfügen, Serien anlegen und löschen, Push am Vorabend – pro Müllart einzeln schaltbar) und jede Woche **10 Date-Ideen** für Ulm, Memmingen und das Allgäu – passend zu Jahreszeit, Wetter und Veranstaltungen – plus eure **eigenen Ideen**, die ihr aufschreiben könnt.
 - **🛋️ Anschaffungen** (Umschalter oben im Einkauf): Dinge für die Wohnung, die es nicht im Supermarkt gibt – getrennt in **Must-have** und **Wishlist**, mit Raum, Preis, Link, Notiz, Summen und Archiv „Gekauft“.
 - **🌍 Bucket List & 🏃 Sport** (in „Wir“): große gemeinsame Ziele mit Schritten, Zieljahr und Erinnerung, wenn ihr es erlebt habt; Sport mit Wochenzielen für beide, gemeinsamen Einheiten, Serien 🔥, Monatsrückblick und 12-Wochen-Verlauf.
-- **💶 Geld:** **Konto** – das Kostenradar fürs gemeinsame Konto (wiederkehrende Kosten, Einzahlung pro Person, 12-Monats-Vorschau). **Sparen & Depot** – Notgroschen, Sparziele, ETF-Depot und Altersvorsorgedepot (gemeinsam oder persönlich) mit Fortschritt, „auf Kurs?“, Verlauf und Rechnern (Sparplan, nötige Rate, Zulage ab 2027). **Steuer** – privat je Person: Studien- und Berufskosten sammeln (auch per **Foto vom Beleg** – Betrag, Datum und Händler werden auf dem Gerät ausgelesen), mit Erklärung, was zählt, Pauschalen-Rechnern und einem **WISO-Spickzettel**.
+- **💶 Geld:** **Konto** – das Kostenradar fürs gemeinsame Konto (wiederkehrende Kosten, Einzahlung pro Person, 12-Monats-Vorschau). **Sparen & Depot** – Notgroschen, Sparziele, ETF-Depot und Altersvorsorgedepot (gemeinsam oder persönlich) mit Fortschritt, „auf Kurs?“, Verlauf und Rechnern (Sparplan, nötige Rate, Zulage ab 2027). **Steuer** – privat je Person: Studien- und Berufskosten sammeln (auch per **Foto vom Beleg** – Betrag, Datum und Händler werden auf dem Gerät ausgelesen), mit Erklärung, was zählt, Pauschalen-Rechnern und einem **WISO-Spickzettel**. Dazu **Wie viel kommt zurück?**: Lohnsteuerbescheinigung einlesen und Erstattung, Maximum und die Wirkung jedes Punktes sehen.
 - **🎓 Lernen** (unter „Mehr“): jede Woche eine Lektion (ca. 30 Min.) zu AI & Agenten, Data Science oder Prozessen & Optimierung – mit Quiz, Zuordnungs- und Reihenfolge-Übungen, interaktiven Mini-Werkzeugen, Praxisaufgabe mit Musterlösung, Vertiefungslinks und Karteikarten mit Wiederholung (Leitner-System). 52-Wochen-Fahrplan; Fortschritt ist privat. Optional Push am Montag.
 - **🧭 Reiseziel-Guide:** die bekanntesten Sehenswürdigkeiten, Orte, Wanderwege und Buchten rund um euer Ziel (z. B. Madeira oder Barcelona), merken, **auf Tage verteilen** und als Route in Google Maps öffnen.
 - **✈️ Reise-Preiswächter:** Schwerpunkt Flüge mit **flexiblen Daten** (günstigster Termin in einem Zeitraum), **Handgepäck-Trolley für jeden**, Googles Preisverlauf. Beobachtet außerdem Hotels, Ferienwohnungen und Villen und vergleicht die Preise von **Google Flights und Skyscanner** bzw. **Google Hotels (inkl. Booking.com, Expedia & Co.) und Airbnb**, alle so, wie ihr sie bei einer Suche **aus Deutschland** seht. Er sucht automatisch alle paar Stunden und schickt eine **Push-Nachricht** mit dem günstigsten Angebot, sobald ein Preis unter eure Schwelle fällt. Dazu:
@@ -169,7 +169,7 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 **Angebote**
 
 - **Einmal einrichten:** Einkauf → **Angebote** → **Markt eintragen**. Die Marktnummer steht in der Adresse eures Prospekts: auf rewe.de den Markt wählen, den Prospekt öffnen, dann lautet die Adresse zum Beispiel `…/rewe_2027_wk05_123456_v1` und `123456` ist die Nummer. Der erste Prospekt kommt mit dem nächsten Lauf des Preiswächters, spätestens nach 3 Stunden.
-- **Was schmeckt euch?** Bevor die App Gerichte vorschlägt, tippt ihr an, was auf den Tisch kommt. Bei Fleisch und Fisch gilt: Was nicht angetippt ist, kommt nie. Dazu Zutaten, die ihr nicht mögt oder nicht vertragt, wie oft es Rinderhack gibt, Küchen, Kochzeit. Unter **⋮ → Eure Gerichte** könnt ihr alle passenden Gerichte durchgehen und einzelne streichen.
+- **Was schmeckt euch?** Bevor die App Gerichte vorschlägt, tippt ihr an, was auf den Tisch kommt. Bei Fleisch und Fisch gilt: Was nicht angetippt ist, kommt nie. Dazu 84 Zutaten zum Antippen, die ihr **nicht mögt** (in fünf Gruppen, zugeklappt steht dort eure Auswahl), Unverträglichkeiten, wie oft es Rinderhack gibt, Küchen, Kochzeit. Gerichte und Angebote damit werden nicht mehr vorgeschlagen. Unter **⋮ → Eure Gerichte** könnt ihr alle passenden Gerichte durchgehen und einzelne streichen.
 - **Diese Woche, nächste Woche:** Die beiden Häkchen oben legen fest, welcher Prospekt zählt, auch beide zusammen. Der nächste erscheint am Samstag, am Sonntag gilt der alte nicht mehr. Bei beiden steht an jedem Gericht dabei, in welcher Woche es passt.
 - **Vorspeise, Hauptspeise, Nachtisch:** wählt ihr über den Gerichten. Eigene Rezepte ordnet die App nach dem Titel ein („Käsekuchen“ zum Nachtisch). Stimmt es nicht, hilft das Schlagwort „Nachtisch“, „Vorspeise“ oder „Hauptspeise“ im Rezept.
 - **Welche Gerichte sollen oben stehen?** **Viel Rabatt** zählt die Zutaten mit Aktionspreis, **Viel REWE Bonus** die mit Bonus (Zeichen **B**). Beide Häkchen zählen zusammen. **Rabatt und Bonus zugleich** zeigt nur Gerichte, in denen beides steckt. Euer Geschmack gilt immer. Ohne Häkchen mischt die App nach Geschmack, Vorrat und Angebot. Die Häkchen gelten für euch beide und für die Nachricht am Samstag.
@@ -185,6 +185,9 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 - **Rezepte:** „Link importieren“ und die Adresse einer Rezeptseite einfügen – Titel, Bild, Portionen, Zutaten und Schritte werden übernommen, ihr prüft kurz und speichert. Auf **Android** geht es noch schneller: im Browser **Teilen → Zuhause** (die App muss installiert sein). Auf dem **iPhone** erlaubt Apple Web-Apps keinen Eintrag im Teilen-Menü: Link kopieren, in der Küche „Link importieren“ → „Einfügen“.
 - Im Rezept die **Portionen** mit − / + ändern, alle Mengen rechnen mit. **Einkaufen** öffnet die Einkaufsliste mit Vorschau: was im Vorrat ist oder schon auf der Liste steht, ist abgewählt. **In den Plan** trägt das Rezept an einem Tag ein, **Heute gegessen** schreibt es ins Ernährungstagebuch.
+- **Ideen:** alle 567 Gerichte der App zum Stöbern. Suche nach Gericht oder Zutat („feta zucchini“ findet, was beides braucht), Filter nach **Gang**, **Küche** (mehrere zugleich), **vegetarisch**, **vegan**, mit Fleisch, Hackfleisch oder Fisch, Zeit, im Angebot, Kalorien, Eiweiß, Saison und mehr. Die Zahl auf jedem Knopf sagt, wie viele Gerichte dann übrig bleiben. **Passt zu euch** ist am Anfang an und blendet aus, was ihr unter „Was schmeckt euch?“ ausgeschlossen habt (**Vorlieben ändern** steht direkt darunter); ohne das Häkchen seht ihr alle. Der Würfel öffnet ein zufälliges Gericht aus der Auswahl.
+  - Im Gericht: **Einplanen**, **Zutaten** auf die Liste, **Zu euren Rezepten**. Erst dann steht es unter „Rezepte“ und lässt sich ändern. Auf der Karte bekommt es ein Häkchen.
+  - Vegetarisch und vegan bestimmt die App nach den Zutaten. Bei Käse (Lab), Currypaste und Fertigteig entscheidet die Packung. Kalorien sind Schätzungen aus dem Bundeslebensmittelschlüssel.
 - **Plan:** die Woche mit Mittag und Abend. Freie Einträge wie „Essen gehen“ gehen auch. **Woche einkaufen** fasst die Zutaten aller kommenden Gerichte zusammen (gleiche Zutaten werden addiert).
 - **Vorrat:** was zu Hause ist, auf Wunsch mit „haltbar bis“. Was bald abläuft, steht oben und als Zahl am Küchen-Symbol. „Alle“ = aufgebraucht, mit „Auf die Liste“ zum Nachkaufen. Nach dem Einkauf: Einkaufsliste → ⋮ → **Gekauftes in den Vorrat**.
 - **Vorlagen** gibt es in der Einkaufsliste unter ⋮: Vorschläge wie Grillabend, Raclette, Pasta-Abend, eigene Vorlagen anlegen oder **die aktuelle Liste als Vorlage merken**.
@@ -229,6 +232,18 @@ Sobald ihr beide registriert seid, schaltest du die Registrierung ab, damit sich
 
 ---
 
+### Steuer: Wie viel kommt zurück?
+
+Unter **Geld → Steuer**, privat je Person.
+
+1. **Lohn einlesen:** Lohnsteuerbescheinigung oder eine Abrechnung mit Jahreswerten, als PDF oder Foto (auch mehrere Seiten, auch mit Kennwort). Gelesen wird auf dem Gerät, gespeichert werden nur die Zahlen. Vor dem Speichern vergleicht ihr sie kurz. „Von Hand“ geht auch, Bruttolohn und Lohnsteuer reichen. Eine Abrechnung aus dem laufenden Jahr rechnet die App bis Dezember hoch, die spätere Bescheinigung ersetzt sie. Wer zwei Arbeitgeber hatte, liest beide Bescheinigungen ein.
+2. **Drei Zahlen:** die **Erstattung** mit euren jetzigen Einträgen, das **Maximum** (offene Punkte mit üblichen Werten geschätzt, gelb im Balken) und die **Obergrenze**, also die abgezogene Steuer. Mehr kann nicht zurückkommen.
+3. **Steuer-Check:** geht die offenen Punkte einzeln durch, der größte zuerst. Bei jedem steht, was er bringt. „Trifft nicht zu“ hakt ihn ab. Ist alles geprüft, ist die Erstattung euer Maximum.
+
+- Neu dabei: Handwerker und haushaltsnahe Dienste (auch aus der Nebenkostenabrechnung), Spenden, Krankheitskosten, Behinderung, Steuer auf Zinsen und Fonds, Verlustvortrag, Berufsversicherungen, Steuersoftware.
+- **So rechnet die App** zeigt den ganzen Weg vom Brutto zur Erstattung.
+- Gerechnet wird für eine Einzelveranlagung ohne Kinder, Steuerjahre 2022 bis 2026. Für 2027 gilt vorerst der Tarif 2026, weil die geplante Reform noch nicht beschlossen ist. Es bleibt eine Schätzung und ist keine Steuerberatung.
+
 ## Kosten & Grenzen
 
 | Dienst | Kostenlos enthalten | Gut zu wissen |
@@ -262,6 +277,10 @@ So kommt eine neue Version (z. B. aus einem neuen ZIP) auf eure Geräte:
 1. **Dateien ersetzen:** Im GitHub-Repo **Add file → Upload files** und den Inhalt des neuen ZIP-Ordners hineinziehen (gleiche Namen werden überschrieben). Mit **Commit changes** bestätigen. **Wichtig:** Eure ausgefüllte `docs/config.js` dabei **nicht** überschreiben – also diese eine Datei aus dem Upload weglassen oder danach die drei Werte wieder eintragen.
 2. **Datenbank aktualisieren:** In Supabase **SQL Editor → New query**, den kompletten Inhalt der neuen `supabase/schema.sql` einfügen und **Run**. Das ist gefahrlos, eure Daten bleiben erhalten. Solange das fehlt, zeigt die App oben „Datenbank-Update nötig“.
 3. Nach 1–2 Minuten die App auf den Geräten schließen und neu öffnen. Unten erscheint „Neu laden“ – antippen, fertig.
+
+**Version 3.6** (Steuer: Lohnsteuerbescheinigung einlesen, Erstattung und Maximum, Steuer-Check) braucht nur die ZIP. Sie enthält auch 3.1 bis 3.5.
+
+**Version 3.5** (Rezeptideen mit Filtern in der Küche, längere Liste „Mögen wir nicht“, genauere Nährwerte) braucht nur die ZIP. Sie enthält auch 3.1 bis 3.4.
 
 **Version 3.4** (Coupons aus der REWE App per Screenshot) braucht nur die ZIP. Sie enthält auch 3.1 bis 3.3.
 
@@ -398,9 +417,9 @@ Unter **Wir → Dates → Blind Date** plant eine Person ein Date, die andere si
 
 ## Teilen an Zuhause
 
-- **Android:** in einer anderen App auf **Teilen → Zuhause** (Links, Text, Fotos). Dafür muss Zuhause über Chrome installiert sein. Taucht es nicht auf oder nimmt keine Fotos an: App entfernen und neu installieren, die Daten bleiben online.
+- **Android:** in einer anderen App auf **Teilen → Zuhause** (Links, Text, Fotos, PDF). Dafür muss Zuhause über Chrome installiert sein. Taucht es nicht auf oder nimmt keine Fotos oder PDF an (nach einem Update kann das ein paar Tage dauern): App entfernen und neu installieren, die Daten bleiben online.
 - **iPhone und PC:** Link kopieren und auf **Heute** in die Eingabezeile einfügen.
-- Die App schlägt vor, wohin es gehört (Rezept, Anschaffung, Termin, Date-Idee, Reise, Einkauf). Gespeichert wird erst nach dem Antippen. Fotos werden auf dem Gerät gelesen und nicht hochgeladen.
+- Die App schlägt vor, wohin es gehört (Rezept, Anschaffung, Termin, Date-Idee, Reise, Einkauf). Gespeichert wird erst nach dem Antippen. Fotos und PDF werden auf dem Gerät gelesen und nicht hochgeladen. Eine Lohnsteuerbescheinigung oder Abrechnung öffnet direkt den Steuerbereich.
 
 ## Bucket List und Preiswächter
 

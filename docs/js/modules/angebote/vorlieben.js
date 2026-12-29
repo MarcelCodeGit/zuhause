@@ -41,18 +41,55 @@ const MERKMALE = [
   ['worcester', 'Worcestersauce', /worcester/],
   ['meer', 'Meeresfrüchte', /garnele|shrimp|muschel|tintenfisch|krabbe|scampi|austernsauce|calamari|meeresfruchte|hummer/],
   ['pilze', 'Pilze', /pilz|champignon|pfifferling|krauterseitling|shiitake/],
-  ['zwiebel', 'Zwiebeln', /zwiebel|schalotte|lauch|porree/],
+  ['zwiebel', 'Zwiebeln', /zwiebel|schalotte|(?<!knob|schnitt|bar)lauch|porree/],
+  ['lauch', 'Lauch', /(?<!knob|schnitt|bar)lauch(?!zwiebel)|porree|suppengrun/],
   ['knoblauch', 'Knoblauch', /knoblauch|tzatziki|aioli/],
-  ['tomate', 'Tomaten', /tomate|passata|pomodor/],
-  ['paprika', 'Paprika', /paprika(?!pulver)/],
+  ['tomate', 'Tomaten', /tomate|passata|pomodor|pesto rosso|\bsalsa\b/],
+  ['paprika', 'Paprika', /paprika(?! ?(pulver|chips))|ajvar/],
   ['aubergine', 'Aubergine', /aubergine/],
   ['zucchini', 'Zucchini', /zucchini/],
   ['spinat', 'Spinat', /spinat|mangold/],
-  ['kohl', 'Kohl', /(?<!blumen)kohl(?!rabi)|wirsing|sauerkraut|krautsalat|pak choi/],
-  ['blumenkohl', 'Blumenkohl & Brokkoli', /blumenkohl|brokkoli|romanesco/],
-  ['huelsen', 'Linsen & Bohnen', /linsen|bohne|kichererbse|hummus|falafel|edamame/],
-  ['oliven', 'Oliven', /oliven(?!ol)|tapenade/],
-  ['kaese', 'Käse', /kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|gorgonzola|camembert|raclette|burrata/],
+  ['gurke', 'Gurken', /(?<!essig|gewurz|salz|senf)gurke|tzatziki/],
+  ['essiggurke', 'Essiggurken', /(essig|gewurz|salz|senf)gurke|cornichon/],
+  ['karotte', 'Karotten', /karotte|mohre|suppengrun/],
+  ['selleriegemuese', 'Sellerie', /sellerie|suppengrun/],
+  ['kohl', 'Kohl, alle Sorten', /(?<!blumen)kohl(?!rabi)|wirsing|sauerkraut|krautsalat|pak choi/],
+  ['rosenkohl', 'Rosenkohl', /rosenkohl/],
+  ['sauerkraut', 'Sauerkraut', /sauerkraut/],
+  ['rotkohl', 'Rotkohl', /rotkohl|blaukraut/],
+  ['wirsing', 'Wirsing & Grünkohl', /wirsing|grunkohl/],
+  ['blumen', 'Blumenkohl', /blumenkohl|romanesco/],
+  ['brokkoli', 'Brokkoli', /brokkoli/],
+  ['kohlrabi', 'Kohlrabi', /kohlrabi/],
+  ['rotebete', 'Rote Bete', /rote ?be+te/],
+  ['radieschen', 'Radieschen', /radieschen|(?<!meer)rettich/],
+  ['rucola', 'Rucola', /rucola/],
+  ['fenchel', 'Fenchel', /fenchel(?! ?tee)/],
+  ['spargel', 'Spargel', /spargel/],
+  ['kuerbis', 'Kürbis', /kurbis(?!kern)/],
+  ['suesskartoffel', 'Süßkartoffeln', /suss ?kartoffel/],
+  ['kartoffel', 'Kartoffeln', /(?<!suss)(?<!suss )kartoffel(?! ?chips)|pommes|rosti/],
+  ['pastinake', 'Pastinaken & Co.', /pastinake|petersilienwurzel|schwarzwurzel|topinambur|steckrube/],
+  ['mais', 'Mais', /\bmais(kolben)?\b|(gold|baby|zucker|gemuse) ?mais\b/],
+  ['erbsen', 'Erbsen', /(?<!kicher)erbse|zuckerschote/],
+  ['bohnen', 'Bohnen', /(?<!kaffee|kaffee |soja|kakao)bohne(?!n? ?kaffee)|edamame/],
+  ['linsen', 'Linsen', /linse/],
+  ['kichererbsen', 'Kichererbsen', /kichererbse|hummus|falafel/],
+  ['sprossen', 'Sprossen', /sprossen|keimling/],
+  ['avocado', 'Avocado', /avocado|guacamole/],
+  ['oliven', 'Oliven', /oliven(?! ?ol)|tapenade/],
+  ['kapern', 'Kapern', /\bkaper/],
+  ['kaese', 'Käse, alle Sorten', /kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|gorgonzola|camembert|raclette|burrata|paneer|manchego|emmentaler|gruyere|appenzeller|\bbrie\b/, /kartoffeln? raclette/],
+  ['feta', 'Feta & Hirtenkäse', /feta|(hirten|schafs) ?kase/],
+  ['ziege', 'Ziegenkäse', /ziegen/],
+  ['blauschimmel', 'Blauschimmelkäse', /gorgonzola|blauschimmel|roquefort|cambozola|bavaria blu|saint agur/],
+  ['mozzarella', 'Mozzarella', /mozzarella|burrata/],
+  ['parmesan', 'Parmesan', /parmesan|pecorino|grana padano|\bpesto\b/],
+  ['halloumi', 'Halloumi', /halloumi|grill ?kase/],
+  ['camembert', 'Camembert & Brie', /camembert|\bbrie\b|ofenkase/],
+  ['frischkaese', 'Frischkäse & Ricotta', /frisch ?kase|ricotta|mascarpone|\bbuko\b/],
+  ['joghurt', 'Joghurt & Quark', /joghurt|quark|skyr|tzatziki/],
+  ['sahne', 'Sahne & Schmand', /sahne|schmand|creme fraiche/],
   ['ei', 'Eier', /\bei(er)?\b|mayonnaise|remoulade|aioli|spatzle|pfannkuchen|maultasche|loffelbiskuit|cantuccini|amarettini|eierlikor/],
   ['milch', 'Milch & Laktose', /(?<!kokos|hafer|mandel|soja|reis|butter)milch(?!reis)|buttermilch|milchreis|sahne|butter(?!nut)(?<!erdnussbutter)|joghurt|quark|schmand|creme fraiche|skyr|kase|feta|mozzarella|parmesan|gouda|cheddar|halloumi|ricotta|mascarpone|pecorino|camembert|raclette|tzatziki|pesto|burrata|remoulade|manchego|gorgonzola|\beis\b|vanilleeis|vanillesosse|schokolade|schokotropfen|nougat|\bkekse\b|spekulatius/],
   ['gluten', 'Gluten', /nudel(?!n? aus)|spaghetti|penne|rigatoni|fusilli|farfalle|tagliatelle|linguine|makkaroni|bucatini|lasagne|tortell|gnocchi|spatzle|maultasche|schupfnudel|couscous|bulgur|brot|brotchen|toast|baguette|wraps|buns|mehl|teig|semmel|knodel|ramen|backfisch|fischstabchen|falafel|sojasauce|dunkles|croutons|zwieback|ciabatta|griess|haferflocken|musli|granola|cracker|pumpernickel|laugen|naan|kekse|loffelbiskuit|cantuccini|amarettini|spekulatius|\bmiso/],
@@ -63,12 +100,52 @@ const MERKMALE = [
   ['sellerie', 'Sellerie', /sellerie|suppengrun|bruhe|fond$/],
   ['senf', 'Senf', /senf|mayonnaise|remoulade/],
   ['kokos', 'Kokos', /kokos/],
+  ['scharf', 'Scharf', /chili|currypaste|jalapeno|sriracha|cayenne|sambal|pikante?\b|\bscharf/],
   ['koriander', 'Koriander', /koriander/],
-  ['scharf', 'Scharf', /chili|currypaste|jalapeno|sriracha|cayenne|sambal/],
+  ['petersilie', 'Petersilie', /petersilie(?!nwurzel)/],
+  ['basilikum', 'Basilikum', /basilikum|\bpesto\b(?! rosso)/],
+  ['dill', 'Dill', /\bdill\b/],
+  ['minze', 'Minze', /minze/],
+  ['rosmarin', 'Rosmarin & Thymian', /rosmarin|thymian/],
+  ['salbei', 'Salbei', /salbei/],
+  ['schnittlauch', 'Schnittlauch', /schnittlauch/],
+  ['baerlauch', 'Bärlauch', /barlauch/],
+  ['ingwer', 'Ingwer', /ingwer/],
+  ['kreuzkuemmel', 'Kreuzkümmel', /kreuzkummel|cumin|falafel|garam masala|(taco|gyros) ?gewurz/],
+  ['kuemmel', 'Kümmel', /(?<!kreuz)kummel/],
+  ['curry', 'Curry', /curry|garam masala/],
+  ['zimt', 'Zimt', /zimt|spekulatius/],
+  ['muskat', 'Muskat', /muskat/],
+  ['meerrettich', 'Meerrettich & Wasabi', /meerrettich|wasabi/],
+  ['rosinen', 'Rosinen & Trockenobst', /rosine|sultanine|dattel|getrocknete (aprikose|feige|pflaume)|trockenobst|cranberr/],
+  ['ananas', 'Ananas', /ananas/],
+  ['banane', 'Bananen', /banane/],
+  ['mango', 'Mango', /mango/],
+  ['rhabarber', 'Rhabarber', /rhabarber/],
+  ['beeren', 'Beeren', /beeren\b/],
+  ['kirschen', 'Kirschen', /kirschen\b/],
+  ['honig', 'Honig', /honig(?!melone)/],
+  ['schokolade', 'Schokolade', /schoko|kakao|nougat|nutella|\bmilka\b/],
+  ['marzipan', 'Marzipan', /marzipan/],
+  ['kaffee', 'Kaffee', /kaffee|espresso/],
+  ['tofu', 'Tofu', /tofu/],
+  ['fleischersatz', 'Fleischersatz', /veggie ?(burger|wurst|schnitzel|hack|nugget)|fleischersatz|fleischwurst veggie|veggie fleischwurst|green ?force|pflanzlich \w*(nugget|hack|schnitzel|wurst)|soja ?hack/],
+  ['couscous', 'Couscous & Bulgur', /couscous|bulgur|quinoa/],
   ['alkohol', 'Alkohol beim Kochen', /weisswein|rotwein|\bbier\b|dunkles/],
 ];
 export const MERKMAL = Object.fromEntries(MERKMALE.map(([id, label]) => [id, label]));
-export const NICHT = ['pilze', 'zwiebel', 'knoblauch', 'tomate', 'paprika', 'aubergine', 'zucchini', 'spinat', 'kohl', 'blumenkohl', 'huelsen', 'oliven', 'kaese', 'kokos', 'scharf', 'alkohol'];
+// „Mögen wir nicht“, nach Gruppen. obstherz hängt am ganzen Gericht (siehe finish in gerichte.js), nicht an einer Zutat
+export const NICHT_GRUPPEN = {
+  'Gemüse und Salat': ['pilze', 'zwiebel', 'lauch', 'knoblauch', 'tomate', 'paprika', 'aubergine', 'zucchini', 'gurke', 'essiggurke', 'karotte', 'selleriegemuese', 'spinat', 'rucola', 'radieschen', 'kohl', 'rosenkohl', 'rotkohl', 'sauerkraut', 'wirsing', 'blumen', 'brokkoli', 'kohlrabi', 'fenchel', 'spargel', 'kuerbis', 'kartoffel', 'suesskartoffel', 'rotebete', 'pastinake', 'mais', 'avocado', 'oliven', 'kapern', 'sprossen'],
+  'Hülsenfrüchte, Tofu und Getreide': ['linsen', 'bohnen', 'kichererbsen', 'erbsen', 'tofu', 'fleischersatz', 'couscous'],
+  'Käse und Milch': ['kaese', 'feta', 'mozzarella', 'parmesan', 'ziege', 'blauschimmel', 'camembert', 'halloumi', 'frischkaese', 'joghurt', 'sahne'],
+  'Kräuter und Gewürze': ['scharf', 'koriander', 'petersilie', 'basilikum', 'minze', 'dill', 'schnittlauch', 'baerlauch', 'rosmarin', 'salbei', 'ingwer', 'curry', 'kreuzkuemmel', 'kuemmel', 'muskat', 'zimt', 'meerrettich'],
+  'Obst, Süßes und anderes': ['obstherz', 'kokos', 'ananas', 'banane', 'mango', 'beeren', 'kirschen', 'rhabarber', 'rosinen', 'honig', 'schokolade', 'marzipan', 'kaffee', 'alkohol'],
+};
+export const NICHT = Object.values(NICHT_GRUPPEN).flat();
+MERKMAL.obstherz = 'Obst in herzhaften Gerichten';
+// Früher ein Eintrag, jetzt mehrere: wer „Linsen & Bohnen“ gestrichen hatte, behält das
+const FRUEHER = { huelsen: ['linsen', 'bohnen', 'kichererbsen'], blumenkohl: ['blumen', 'brokkoli'] };
 export const ALLERGIE = ['milch', 'gluten', 'ei', 'nuss', 'erdnuss', 'soja', 'sesam', 'sellerie', 'senf'];
 
 const traitCache = new Map();
@@ -89,7 +166,7 @@ export function readTaste(raw) {
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   return {
     ...p, fleisch: Array.isArray(p.fleisch) ? list(p.fleisch).filter((x) => SORTEN[x]) : null, hack: HACK[p.hack] ? p.hack : 'mittel',
-    nicht: list(p.nicht), kueche: list(p.kueche), ziele: list(p.ziele), nie: list(p.nie), gern: list(p.gern), oben: list(p.oben).filter((x) => OBEN[x]), text: String(p.text || ''), zeit: Number(p.zeit) || LEER.zeit,
+    nicht: [...new Set(list(p.nicht).flatMap((x) => FRUEHER[x] || [x]))], kueche: list(p.kueche), ziele: list(p.ziele), nie: list(p.nie), gern: list(p.gern), oben: list(p.oben).filter((x) => OBEN[x]), text: String(p.text || ''), zeit: Number(p.zeit) || LEER.zeit,
   };
 }
 export const tasteIsSet = (raw) => Boolean(raw && typeof raw === 'object' && raw.fertig);
@@ -97,8 +174,10 @@ export const tasteIsSet = (raw) => Boolean(raw && typeof raw === 'object' && raw
 // Gesperrte Fleisch- oder Fischsorte in einem Text („Hähnchenbrust“ → „gefluegel“), sonst null
 export const badMeat = (set, taste) => (taste.fleisch ? TIER.find((t) => set.has(t) && !taste.fleisch.includes(t)) || null : null);
 // Passt ein Angebot nicht zu euch? Prüft Fleisch, Fisch und „mögen wir nicht“
+// Im Kleingedruckten zählt nur, was das Produkt ausmacht: „frz. Weichkäse“ ja, „Petersilie oder Peperoni“ ist nur eine Sorte zur Wahl
+const KLEIN = new Set([...TIER, 'kaese', 'frischkaese', 'ziege', 'blauschimmel', 'camembert', 'pilze']);
 export function offerBlocked(offer, taste) {
-  const set = new Set([...traits(offer.n), ...traits(offer.d || '')]);
+  const set = new Set([...traits(offer.n), ...traits(offer.d || '').filter((t) => KLEIN.has(t))]);
   return badMeat(set, taste) || taste.nicht.find((t) => set.has(t) && NICHT.includes(t)) || null;
 }
 // „Hackfleisch“ auf der Liste, gemischtes Hack im Angebot, ihr esst aber nur Rind → passt nicht.

@@ -1,7 +1,7 @@
 // Vorlieben: Was kommt auf den Tisch, was nicht? Und alle passenden Gerichte zum Durchgehen und Streichen.
 import { h, icon, openSheet, toast } from '../../ui.js';
 import { norm } from '../shopping/catalog.js';
-import { ALLERGIE, badMeat, blocked, GERICHTE, HACK_TEXT, isHack, KUECHEN, MERKMAL, NICHT, SORTEN, ZEITEN, ZIELE } from './gerichte.js';
+import { ALLERGIE, badMeat, blocked, GERICHTE, HACK_TEXT, isHack, KUECHEN, MERKMAL, NICHT_GRUPPEN, SORTEN, ZEITEN, ZIELE } from './gerichte.js';
 import { factsOf, openDish, pic } from './gericht.js';
 
 const chips = (all, picked, onChange) => {
@@ -24,6 +24,15 @@ const segment = (options, value, onPick) => {
 };
 const part = (title, hint, ...rest) => h('section', { class: 'an-part' }, h('h3', { text: title }), hint ? h('p', { class: 'hint', text: hint }) : null, ...rest);
 
+const labels = (ids) => Object.fromEntries(ids.map((id) => [id, MERKMAL[id]]));
+// Viele Zutaten, nach Gruppen zum Aufklappen. Zugeklappt steht da, was gewählt ist
+const groups = (all, picked, onChange, open) => h('div', { class: 'an-nos' }, Object.entries(all).map(([title, ids], i) => {
+  const chosen = h('small');
+  const show = () => { const l = ids.filter((id) => picked.has(id)).map((id) => MERKMAL[id]); chosen.textContent = l.join(', '); chosen.hidden = !l.length; };
+  show();
+  return h('details', { class: 'an-group', open: open && !i }, h('summary', {}, h('span', { class: 'grow' }, title, chosen), h('span', { class: 'an-n', text: String(ids.length) })), chips(labels(ids), picked, () => { show(); onChange(); }));
+}));
+
 export function openTaste(s, { onSaved } = {}) {
   const t = s.taste();
   const first = !s.tasteSet();
@@ -32,7 +41,7 @@ export function openTaste(s, { onSaved } = {}) {
   const cuisine = new Set(t.kueche);
   const goals = new Set(t.ziele);
   let { hack, zeit } = t;
-  const text = h('input', { class: 'input', type: 'text', maxlength: '300', value: t.text, placeholder: 'z. B. Rosenkohl, Koriander', 'aria-label': 'Weitere Zutaten, die ihr nicht mögt' });
+  const text = h('input', { class: 'input', type: 'text', maxlength: '300', value: t.text, placeholder: 'Noch etwas? z. B. Artischocken', 'aria-label': 'Weitere Zutaten, die ihr nicht mögt' });
   const hackPart = part('Rinderhack', 'So oft steckt es in den Vorschlägen für eine Woche.', segment(Object.entries(HACK_TEXT), hack, (v) => { hack = v; }));
   const count = h('p', { class: 'hint an-count', role: 'status' });
   const collect = () => ({ fleisch: [...meat], hack, nicht: [...no], text: text.value.trim(), kueche: [...cuisine], ziele: [...goals], zeit, nie: t.nie, gern: t.gern, fertig: true });
@@ -43,7 +52,6 @@ export function openTaste(s, { onSaved } = {}) {
     count.textContent = `${n} ${n === 1 ? 'Gericht passt' : 'Gerichte passen'} zu euch.${meat.size ? '' : ' Alle ohne Fleisch und Fisch.'}`;
   };
   text.addEventListener('input', update);
-  const pick = (ids) => Object.fromEntries(ids.map((id) => [id, MERKMAL[id]]));
   const store = async (then) => {
     const v = collect();
     s.saveTaste(() => ({ fleisch: v.fleisch, hack: v.hack, nicht: v.nicht, text: v.text, kueche: v.kueche, ziele: v.ziele, zeit: v.zeit, fertig: true }));
@@ -56,8 +64,8 @@ export function openTaste(s, { onSaved } = {}) {
     body: [
       part('Fleisch und Fisch', 'Tippt an, was ihr esst. Alles andere kommt nie in die Vorschläge.', chips(SORTEN, meat, update)),
       hackPart,
-      part('Mögen wir nicht', null, chips(pick(NICHT), no, update), text),
-      part('Vertragen wir nicht', 'Die App prüft nur die Namen der Zutaten. Bei Allergien bitte immer die Packung lesen.', chips(pick(ALLERGIE), no, update)),
+      part('Mögen wir nicht', 'Gerichte und Angebote damit werden nicht mehr vorgeschlagen.', groups(NICHT_GRUPPEN, no, update, first), text),
+      part('Vertragen wir nicht', 'Die App prüft nur die Namen der Zutaten. Bei Allergien bitte immer die Packung lesen.', chips(labels(ALLERGIE), no, update)),
       part('Kochen wir gern', null, chips(KUECHEN, cuisine)),
       part('Unter der Woche höchstens', null, segment(ZEITEN.map((z) => [z, z === 90 ? 'Egal' : `${z} Min.`]), zeit, (v) => { zeit = v; })),
       part('Ist uns wichtig', null, chips(ZIELE, goals)),

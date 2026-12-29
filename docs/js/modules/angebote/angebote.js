@@ -193,7 +193,7 @@ export default {
           return { leaflet: l, picks: list, more: (not) => pick(l, [...skip, ...not], 1)[0]?.dish };
         }));
       };
-      return [title, ticks, none, all, h('div', { class: 'chip-row an-acts' }, moreBtn, other, kurs === 'h' ? h('button', { class: 'chip-btn', type: 'button', onclick: fillWeek }, icon('calendar'), two ? 'Beide Wochen füllen' : 'Woche füllen') : null)];
+      return [title, ticks, none, all, h('div', { class: 'chip-row an-acts' }, moreBtn, other, kurs === 'h' ? h('button', { class: 'chip-btn', type: 'button', onclick: fillWeek }, icon('calendar'), two ? 'Beide Wochen füllen' : 'Woche füllen') : null, h('a', { class: 'chip-btn', href: '#/kueche?tab=ideen' }, icon('pot'), 'Alle Rezeptideen'))];
     }
 
     const allBox = h('div', { class: 'an-all' });

@@ -49,10 +49,14 @@ export function recipeList(k) {
       grid.replaceChildren(h('div', { class: 'empty' },
         h('div', { class: 'big', text: '🍳' }),
         h('strong', { text: 'Noch keine Rezepte' }),
-        h('span', { text: 'Link von Chefkoch, Instagram-Blog & Co. einfügen – oder auf dem Handy im Browser „Teilen → Zuhause“.' })));
+        h('span', { text: 'Link von Chefkoch, Instagram-Blog & Co. einfügen – oder auf dem Handy im Browser „Teilen → Zuhause“.' }),
+        h('button', { class: 'btn', type: 'button', style: { marginTop: '10px' }, text: 'Rezeptideen ansehen', onclick: () => k.showTab('ideen') })));
       return;
     }
-    if (!shown.length) { grid.replaceChildren(h('p', { class: 'hint', text: 'Kein Rezept passt.' })); return; }
+    if (!shown.length) {
+      grid.replaceChildren(h('div', { class: 'empty' }, h('strong', { text: 'Keines eurer Rezepte passt' }), h('button', { class: 'btn secondary', type: 'button', text: q ? 'In den Rezeptideen suchen' : 'Rezeptideen ansehen', onclick: () => k.showTab('ideen', { q: state.q.trim() }) })));
+      return;
+    }
     grid.replaceChildren(...shown.map((r) => recipeCard(k, r)));
   }
   return { el, draw };

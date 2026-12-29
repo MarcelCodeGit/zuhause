@@ -73,7 +73,8 @@
         {
           "name": "file",
           "accept": [
-            "image/*"
+            "image/*",
+            "application/pdf"
           ]
         }
       ]

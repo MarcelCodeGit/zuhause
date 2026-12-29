@@ -56,6 +56,11 @@ export default {
         visible = true;
         const t = params?.get?.('tab');
         if (t && views[t]) { show(t); window.history.replaceState(null, '', '#/geld'); } else render();
+        if (params?.get?.('lohn')) { // „Teilen → Zuhause“ mit einer Lohnsteuerbescheinigung
+          const files = ctx.handoff.get('steuer:dateien');
+          ctx.handoff.delete('steuer:dateien');
+          if (files?.length) views.steuer.einlesen(files);
+        }
       },
       hide() { visible = false; },
       destroy() { unsubs.forEach((u) => u()); },

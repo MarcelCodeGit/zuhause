@@ -140,8 +140,29 @@ async function openCouponShots(ctx, files) {
   importShots(createCoupons(ctx), files, { onSaved: () => ctx.navigate('#/angebote') });
 }
 
+// Lohnsteuerbescheinigung oder Abrechnung → Geld → Steuer
+const zurSteuer = (ctx, files) => { ctx.handoff.set('steuer:dateien', files); ctx.navigate('#/geld?tab=steuer&lohn=1'); };
+async function openPdf(ctx, shared, pdf) {
+  const wait = openSheet({ title: 'Teilen an Zuhause', body: h('p', { class: 'hint', text: 'PDF wird gelesen …' }) });
+  let text = ''; let geschuetzt = false;
+  try {
+    const { woerterAusDateien, reihen, IST_LOHN } = await import('./modules/geld/lohn-lesen.js');
+    text = reihen(await woerterAusDateien([pdf], { passwort: async () => { geschuetzt = true; return null; } })).map((r) => r.text).join('\n');
+    if (IST_LOHN.test(text)) { wait.close(); zurSteuer(ctx, [pdf]); return; }
+  } catch (e) {
+    wait.close();
+    if (geschuetzt) zurSteuer(ctx, [pdf]); else toast(e.message || 'Diese PDF lässt sich nicht lesen.');
+    return;
+  }
+  wait.close();
+  if (!text.trim()) { toast('In der PDF steht kein lesbarer Text.'); return; }
+  openShare(ctx, { ...shared, file: null, files: [], text: [shared.text, text].filter(Boolean).join('\n') });
+}
+
 export async function openShare(ctx, shared) {
   const shots = shared.files?.length ? shared.files : shared.file ? [shared.file] : [];
+  const pdf = shots.find((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+  if (pdf) { openPdf(ctx, shared, pdf); return; }
   if (shots.some((f) => /rewe/i.test(f.name || ''))) { openCouponShots(ctx, shots); return; }
   let info = classify(shared);
   if (info.host.includes('skyscanner')) { // genau diesen Flug beobachten
@@ -252,6 +273,7 @@ export async function openShare(ctx, shared) {
       shared.text = [shared.text, await recognize(shared.file, (p) => { status = `Text wird gelesen … ${p} %`; const s = src.querySelector('[role=status]'); if (s) s.textContent = status; })].filter(Boolean).join('\n');
       shared.photo = true;
       if (COUPONS.test(shared.text) && !closed) { sheet.close(); openCouponShots(ctx, shots); return; }
+      if (/lohnsteuer/i.test(shared.text) && !closed) { sheet.close(); zurSteuer(ctx, shots); return; }
       again(null);
       if (!shared.text.trim() && !closed) { status = 'Kein Text gefunden. Bitte selbst eintragen.'; draw(); }
     } catch { if (!closed) { status = 'Der Text konnte nicht gelesen werden.'; draw(); } }
